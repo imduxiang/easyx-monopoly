@@ -19,7 +19,8 @@ const int NULL_SET = 0;
 struct map{
 	int row;
 	int col;
-	int **data;
+	int cells[8][13];
+	int *data[8];
 };
 
 struct map *map_create(){
@@ -30,26 +31,20 @@ struct map *map_create(){
 	map->row = 8;
 	map->col = 13;
 	
-	map->data = (int **)malloc(sizeof(int *)*map->row);
-	for(int i = 0;i < map->row;i++){
-		map->data[i] = (int *)malloc(sizeof(int )*map->col);
-	}
+    for (int i = 0; i < map->row; ++i) {
+        map->data[i] = map->cells[i];
+    }
 	return map;
 }
 
-void map_destroy(struct map *map){	
-	
-	for(int i = 0;i < map->row;i++){
-		free(map->data[i]);
-	}
-	free(map);
-	return ;
+void map_destroy(struct map *map) {
+    free(map);
 }
 
 void map_init(struct map *map){
 	int data[8][13] = {
-            // ƒ£∑¬¥Û∏ªŒÃ∆‰÷–“ª∏ˆµÿÕº…Ë÷√
-            {BANK, SPACE, NEWS, SPACE, NEWS, SPACE, NEWS, PRISON, SPACE, SPACE, NEWS, SPACE, NEWS},
+            // Ê®°‰ªøÂ§ßÂØåÁøÅÂÖ∂‰∏≠‰∏Ä‰∏™Âú∞ÂõæËÆæÁΩÆ
+            {BANK, SPACE, NEWS, SPACE, NEWS, SPACE, LOTTERY, PRISON, SPACE, SPACE, NEWS, SPACE, NEWS},
             {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_30},
             {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_50},
             {PIONT_10, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_10},

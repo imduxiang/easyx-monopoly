@@ -52,12 +52,25 @@ cmake -S . -B build
 cmake --build build
 ```
 
-在 macOS 或 Linux 上可以执行 CMake 配置来检查项目结构，但不会生成可运行目标，因为 EasyX 只支持 Windows。
+Windows 下请安装 EasyX，使用多字节字符集。源文件为 UTF-8。macOS 和 Linux 可构建核心库和规则测试，游戏窗口仍依赖 Windows。
 
 ## 运行资源
 
 界面代码会从 `images/` 目录读取地图、玩家、骰子和事件图片。如果仓库中只有压缩包，请先将资源解压到项目根目录下的 `images/` 目录，再运行游戏。
 
-## 当前状态
+## 规则测试
 
-代码已经按应用层、控制层、游戏逻辑层和模型层整理目录，并补充了 CMake 项目入口。后续如果继续优化，建议优先处理内存释放、随机数初始化、路径配置和游戏规则测试。
+测试用模拟窗口执行控制器逻辑，不需要 EasyX 和图片。可在项目根目录执行以下命令。
+
+```bash
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build --target monopoly_tests --config Debug
+cd build
+ctest -C Debug --output-on-failure
+```
+
+测试覆盖 38 个位置与 6 种点数的移动、支付租金后的回合顺序、商店抽卡、抢夺后的房屋统计、升级上限和彩票结算。
+
+- 现金低于零时立即结束游戏，余额为零仍可继续。
+- 普通升级和升级卡的上限均为 5 级。商店可抽取四种卡片。
+- 从起点顺时针走 6 格进入彩票格。每张花费 200 现金，中奖概率为 1%，奖金为 10000 现金。现金不足时不购票。

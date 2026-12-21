@@ -22,7 +22,7 @@ struct player *player_create(const char *name,int number,int cash,int coin,int x
 	player = (struct player *)malloc(sizeof(struct player));
 	if(player == NULL) return NULL;
 	
-	strcpy(player->name , name);
+	snprintf(player->name, sizeof(player->name), "%s", name);
 	player->number = number;
 	player->cash = cash;
 	player->coin = coin;
@@ -37,6 +37,7 @@ struct player *player_create(const char *name,int number,int cash,int coin,int x
 }
 void player_destroy(struct player *player){
 	if(player == NULL) return ;
+	card_destroy(player->card);
 	free(player);
 	return ;	
 }

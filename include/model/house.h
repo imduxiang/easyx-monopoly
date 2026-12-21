@@ -3,6 +3,7 @@
 
 struct player;
 struct house;
+constexpr int MaxHouseLevel = 5;
 
 struct house *house_create();
 struct house *house_create(struct player *player,int price,int level,int x,int y);

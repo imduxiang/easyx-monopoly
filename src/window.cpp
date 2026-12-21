@@ -1,3 +1,6 @@
+#include <map>
+#include <string>
+#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,22 +14,22 @@
 
 char prisontip[4][200] = {
 {""}, 
-		{"ÄúÒò²ÆÎñÎÊÌâ±»ÒªÇóÔÚ¼àÓüÖĞ¶È¹ı3Ìì£¬ÒÔÅäºÏÉó¼Æ¡£Ï£ÍûÄúÔÚÕâ¶ÎÊ±¼äÀïÄÜÓĞËù·´Ë¼¡£"},
-		{"ĞĞÎª²»µ±£¬¼àÓü·´Ê¡3ÈÕ¡£"},
-		{"ÎªÁËÄúµÄ°²È«£¬ÄúĞèÒªÔÚ¼àÓüÖĞ±ÜÒ»±Ü¹¤ÈËµÄÅ­»ğ£¬3ÌìµÄÊ±¼ä»òĞíÄÜÈÃËûÃÇÀä¾²ÏÂÀ´"}
+		{"æ‚¨å› è´¢åŠ¡é—®é¢˜è¢«è¦æ±‚åœ¨ç›‘ç‹±ä¸­åº¦è¿‡3å¤©ï¼Œä»¥é…åˆå®¡è®¡ã€‚å¸Œæœ›æ‚¨åœ¨è¿™æ®µæ—¶é—´é‡Œèƒ½æœ‰æ‰€åæ€ã€‚"},
+		{"è¡Œä¸ºä¸å½“ï¼Œç›‘ç‹±åçœ3æ—¥ã€‚"},
+		{"ä¸ºäº†æ‚¨çš„å®‰å…¨ï¼Œæ‚¨éœ€è¦åœ¨ç›‘ç‹±ä¸­é¿ä¸€é¿å·¥äººçš„æ€’ç«ï¼Œ3å¤©çš„æ—¶é—´æˆ–è®¸èƒ½è®©ä»–ä»¬å†·é™ä¸‹æ¥"}
 };
 
 static void window_center(struct window *window);
 
 static void window_show_map_area(struct window *window,int x,int y);
-	static void window_show_player_on_map_area(struct player *player,int dx,int dy);
-	static void window_show_nowplayer_on_map_area(struct player *player,int dx,int dy);
-	static void window_show_house_on_map_area(struct game *game,int dx,int dy);
+	static void window_show_player_on_map_area(struct window *window, struct player *player,int dx,int dy);
+	static void window_show_nowplayer_on_map_area(struct window *window, struct player *player,int dx,int dy);
+	static void window_show_house_on_map_area(struct window *window, struct game *game,int dx,int dy);
 static void window_show_dice_area(struct window *window,int x,int y);
 static void window_show_playerinfo_area(struct window *window,int x,int y);
 
-static void window_show_winner(struct player *player, int x , int y);
-static void window_show_loser(struct player *player, int x, int y);
+static void window_show_winner(struct window *window, struct player *player, int x , int y);
+static void window_show_loser(struct window *window, struct player *player, int x, int y);
 
 struct window{
 	struct controller *controller;
@@ -34,10 +37,21 @@ struct window{
 	int width;
 	int height;
 	HWND hwd;
+    std::map<std::string, IMAGE> images;
 };
 
+// Each window owns the cached images until the graphics context is closed.
+static IMAGE& cached_image(struct window *window, const char *path) {
+    auto &images = window->images;
+    auto found = images.find(path);
+    if (found != images.end()) return found->second;
+    IMAGE &image = images[path];
+    loadimage(&image, path);
+    return image;
+}
+
 struct window *window_create(int width,int height){
-	struct window *window = (struct window *)malloc(sizeof(struct window));
+	struct window *window = new (std::nothrow) struct window;
 	if(window == NULL) return NULL;
 	
 	window->controller = NULL;
@@ -46,12 +60,14 @@ struct window *window_create(int width,int height){
 	window->width = width;
 	window->hwd = initgraph(width , height , EX_SHOWCONSOLE);
 	
-	return window;
+	if (!window->hwd) { delete window; return NULL; }
+    return window;
 }
 void window_destroy(struct window *window){
 	if(window == NULL) return ;
 	
-	free(window);
+	delete window;
+    closegraph();
 }
 
 struct controller *window_get_controller(struct window *window){
@@ -72,7 +88,7 @@ void window_set_game(struct window *window,struct game *game){
 }
 
 static void window_center(struct window *window){
-	HWND hDeskTop = GetDesktopWindow();
+
 	HWND hwnd = GetHWnd(); 
 	int screenWidth = GetSystemMetrics(SM_CXSCREEN);
 	int screenHeight = GetSystemMetrics(SM_CYSCREEN);
@@ -88,9 +104,9 @@ void window_show(struct window *window){
 	
 	window_center(window);
 	window_show_map_area(window , 20 , 20);
-		window_show_player_on_map_area(game_get_player1(game) , 20, 20);
-		window_show_player_on_map_area(game_get_player2(game) , 20, 20);
-		window_show_nowplayer_on_map_area(game_get_nowplayer(game) , 20, 20);
+		window_show_player_on_map_area(window, game_get_player1(game) , 20, 20);
+		window_show_player_on_map_area(window, game_get_player2(game) , 20, 20);
+		window_show_nowplayer_on_map_area(window, game_get_nowplayer(game) , 20, 20);
 	window_show_dice_area(window, 730 + 100 , 320);
 	window_show_playerinfo_area(window , 830 , 20);
 	return ;
@@ -101,10 +117,10 @@ void window_fresh(struct window *window){
 	game = window->game;
 	
 	window_show_map_area(window , 20 , 20);
-		window_show_house_on_map_area(game , 20, 20);
-		window_show_player_on_map_area(game_get_player1(game) , 20, 20);
-		window_show_player_on_map_area(game_get_player2(game) , 20, 20);
-		window_show_nowplayer_on_map_area(game_get_nowplayer(game) , 20, 20);
+		window_show_house_on_map_area(window, game , 20, 20);
+		window_show_player_on_map_area(window, game_get_player1(game) , 20, 20);
+		window_show_player_on_map_area(window, game_get_player2(game) , 20, 20);
+		window_show_nowplayer_on_map_area(window, game_get_nowplayer(game) , 20, 20);
 	
 	window_show_dice_area(window, 730 + 100 , 320);
 	window_show_playerinfo_area(window , 830 , 20);
@@ -112,12 +128,11 @@ void window_fresh(struct window *window){
 }
 
 void window_show_map_area(struct window *window,int x,int y){
-	IMAGE img;
 	struct game *game = window_get_game(window);
 	struct map *map = game_get_map(game);
 	int **data = map_get_data(map);
 	
-	loadimage(&img,"./images/window/land.jpg");
+	IMAGE &img = cached_image(window, "./images/window/land.jpg");
 	
 	for(int i = 0;i < map_get_row(map);i++){
 		for(int j = 0;j < map_get_col(map);j++){
@@ -128,7 +143,7 @@ void window_show_map_area(struct window *window,int x,int y){
 				int srcWidth = img.getwidth() / 11;  
 				int srcHeight = img.getheight();
 							
-				//¶¨ÒåÒª»æ»­ÔÚµÄÍ¼Æ¬ÇøÓò	
+				//å®šä¹‰è¦ç»˜ç”»åœ¨çš„å›¾ç‰‡åŒºåŸŸ
 				int destX = x + j*srcWidth;
 				int destY = y + i*srcHeight;
 							
@@ -142,8 +157,7 @@ void window_show_map_area(struct window *window,int x,int y){
 	return ;
 }
 
-static void window_show_player_on_map_area(struct player *player,int dx,int dy){
-	IMAGE img;
+static void window_show_player_on_map_area(struct window *window, struct player *player,int dx,int dy){
 	int number = player_get_number(player);
 	char path[50] = "./images/player/";
 	int len = strlen(path);
@@ -153,12 +167,11 @@ static void window_show_player_on_map_area(struct player *player,int dx,int dy){
 	path[len + 1] = '\0';
 	strcat(path,"/mini_01.png");
 	
-	loadimage(&img, path);
+	IMAGE &img = cached_image(window, path);
 	putimage(player_get_x(player) + dx + 25, player_get_y(player) + dy + 25, &img);
 }
 
-static void window_show_nowplayer_on_map_area(struct player *player,int dx,int dy){
-	IMAGE img;
+static void window_show_nowplayer_on_map_area(struct window *window, struct player *player,int dx,int dy){
 	int number = player_get_number(player);
 	char path[50] = "./images/player/";
 	int len = strlen(path);
@@ -168,19 +181,17 @@ static void window_show_nowplayer_on_map_area(struct player *player,int dx,int d
 	path[len + 1] = '\0';
 	strcat(path,"/mini_01_on.png");
 	
-	loadimage(&img, path);
+	IMAGE &img = cached_image(window, path);
 	putimage(player_get_x(player) + dx + 25, player_get_y(player) + dy + 25, &img);
 }
 
-static void window_show_house_on_map_area(struct game *game,int dx,int dy){
-	IMAGE img1,img2;
+static void window_show_house_on_map_area(struct window *window, struct game *game,int dx,int dy){
 	
-	loadimage(&img1,"./images/building/house01.png");
-	loadimage(&img2,"./images/building/house02.png");
+	IMAGE &img1 = cached_image(window, "./images/building/house01.png");
+	IMAGE &img2 = cached_image(window, "./images/building/house02.png");
 	
 	struct house  *houses = game_get_houses(game);
 	struct player *player1 = game_get_player1(game);
-	struct player *player2 = game_get_player2(game);
 	struct house *p = house_get_next(houses);
 	
 	while(p != NULL){
@@ -200,7 +211,7 @@ static void window_show_house_on_map_area(struct game *game,int dx,int dy){
 			outtextxy(dstX + 15 , dstY , player_get_name(player1)); 
 		} else {
 			putimage(dstX, dstY, dstWidth, dstHeight, &img2, srcX, srcY);
-			outtextxy(dstX + 15 , dstY, player_get_name(player2)); 
+			outtextxy(dstX + 15 , dstY, player_get_name(house_get_player(p)));
 		}
 		
 		p = house_get_next(p);
@@ -210,7 +221,6 @@ static void window_show_house_on_map_area(struct game *game,int dx,int dy){
 }
 
 static void window_show_dice_area(struct window *window,int x,int y){
-	IMAGE img;
 	struct game *game = window->game;
 	struct dice *dice = game_get_dice(game);
 	int point = dice_get_point(dice);
@@ -227,12 +237,12 @@ static void window_show_dice_area(struct window *window,int x,int y){
 	strcat(path,".png");
 	
 
-	loadimage(&img,path);	
+	IMAGE &img = cached_image(window, path);
 	putimage(x, y,&img);
 	
 	outtextxy(x + 120, y + 20, player_get_name(game_get_nowplayer(game)));
-	outtextxy(x + 120 , y + 20 + 20,"µã»÷");
-	outtextxy(x + 120 , y + 40 + 20,"Í¶ÖÀ"); 
+	outtextxy(x + 120 , y + 20 + 20,"ç‚¹å‡»");
+	outtextxy(x + 120 , y + 40 + 20,"æŠ•æ·");
 	
 	rectangle(x , y, x + 180 , y + 120);
 	return ;
@@ -242,7 +252,6 @@ static void window_show_playerinfo_area(struct window *window,int x,int y){
 	struct game *game = window->game;
 	struct player *player1 = game_get_player1(game);
 	struct player *player2 = game_get_player2(game);
-	IMAGE img1,img2;
 	
 	clearrectangle(x , y , x + 180 , y + 210);
 	int number = player_get_number(player1);
@@ -255,19 +264,19 @@ static void window_show_playerinfo_area(struct window *window,int x,int y){
 	path[len + 1] = '\0';
 	strcat(path,"/mini_02.png");
 	
-	loadimage(&img1, path);
+	IMAGE &img1 = cached_image(window, path);
 	putimage(x + 10, y + 10 , &img1);
 	
-	sprintf(text,"ĞÕÃû: %s",player_get_name(player1));
+	sprintf(text,"å§“å: %s",player_get_name(player1));
 	outtextxy(x + 10 , y + 20 + img1.getheight() , text);
 	
-	sprintf(text,"ÏÖ½ğ: %d",player_get_cash(player1));
+	sprintf(text,"ç°é‡‘: %d",player_get_cash(player1));
 	outtextxy(x + 10 , y + 50 + img1.getheight() , text);
 	
-	sprintf(text,"µãÈ¯: %d",player_get_coin(player1));
+	sprintf(text,"ç‚¹åˆ¸: %d",player_get_coin(player1));
 	outtextxy(x + 10 , y + 80 + img1.getheight() , text);
 	
-	sprintf(text,"·¿Îİ: %d",player_get_count(player1));
+	sprintf(text,"æˆ¿å±‹: %d",player_get_count(player1));
 	outtextxy(x + 10 , y + 110 + img1.getheight() , text);
 	
 	memset(path , 0 , sizeof(path));
@@ -281,19 +290,19 @@ static void window_show_playerinfo_area(struct window *window,int x,int y){
 	path[len + 1] = '\0';
 	strcat(path,"/mini_02.png");
 	
-	loadimage(&img2, path);
+	IMAGE &img2 = cached_image(window, path);
 	putimage(x + 30 + img1.getwidth(), y + 10 , &img2);
 	
-	sprintf(text,"ĞÕÃû: %s",player_get_name(player2));
+	sprintf(text,"å§“å: %s",player_get_name(player2));
 	outtextxy(x + 30 + img1.getwidth(), y + 20 + img1.getheight() , text);
 	
-	sprintf(text,"ÏÖ½ğ: %d",player_get_cash(player2));
+	sprintf(text,"ç°é‡‘: %d",player_get_cash(player2));
 	outtextxy(x + 30 + img1.getwidth(), y + 50 + img1.getheight() , text);
 	
-	sprintf(text,"µãÈ¯: %d",player_get_coin(player2));
+	sprintf(text,"ç‚¹åˆ¸: %d",player_get_coin(player2));
 	outtextxy(x + 30 + img1.getwidth(), y + 80 + img1.getheight() , text);
 	
-	sprintf(text,"·¿Îİ: %d",player_get_count(player2));
+	sprintf(text,"æˆ¿å±‹: %d",player_get_count(player2));
 	outtextxy(x + 30 + img1.getwidth(), y + 110 + img1.getheight() , text);
 	
 	rectangle(x , y , x + 180 , y + 210);
@@ -301,7 +310,7 @@ static void window_show_playerinfo_area(struct window *window,int x,int y){
 }
 
 bool window_isDiceButtonClicked(struct window *window,int x,int y){
-	if(x >= 830 && x <= 830 + 180 && y >= 320 && y <= 320 + 120) //÷»×ÓÇøÓòµÄ¾ØĞÎ 
+	if(x >= 830 && x <= 830 + 180 && y >= 320 && y <= 320 + 120) //éª°å­åŒºåŸŸçš„çŸ©å½¢
 	return true;
 	
 	return false;
@@ -311,8 +320,7 @@ void window_show_news(struct window *window,int newsRandom){
 	char path[100];
     snprintf(path, sizeof(path), "./images/event/news/%d.jpg", newsRandom);
 
-    IMAGE img;
-	loadimage(&img, path);
+	IMAGE &img = cached_image(window, path);
     putimage(1030, 20, &img);
 
 	
@@ -324,8 +332,7 @@ void window_show_park(struct window *window,int parkRandom){
 	char path[100];
     snprintf(path, sizeof(path), "./images/event/park/%d.jpg", parkRandom);
 
-    IMAGE img;
-	loadimage(&img, path);
+	IMAGE &img = cached_image(window, path);
     putimage(1030, 20, &img);
 	
 	Sleep(1000);
@@ -337,7 +344,7 @@ void window_show_bank(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	MessageBox(window->hwd,"ÒøĞĞ·¢·Å1000ÏÖ½ğ£¬Çë¼ÌĞø¼ÓÓÍ£¡",player_get_name(player),MB_OKCANCEL);
+	MessageBox(window->hwd,"é“¶è¡Œå‘æ”¾1000ç°é‡‘ï¼Œè¯·ç»§ç»­åŠ æ²¹ï¼",player_get_name(player),MB_OKCANCEL);
 	return ; 
 }
 
@@ -345,8 +352,7 @@ void window_show_hospital(struct window *window, int hospitalRandom) {
     char path[100];
     snprintf(path, sizeof(path), "./images/event/hospital/%d.jpg", hospitalRandom);
 
-    IMAGE img;
-	loadimage(&img, path);
+	IMAGE &img = cached_image(window, path);
     putimage(1030, 20, &img);
     
 	Sleep(1000);
@@ -368,7 +374,7 @@ void window_show_hospitalday(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	char text[200];
-	sprintf(text , "»¹ĞèÒªÔÚÒ½Ôº´ıÉÏ%dÌìÄØ",player_get_hospital(player));
+	sprintf(text , "è¿˜éœ€è¦åœ¨åŒ»é™¢å¾…ä¸Š%då¤©å‘¢",player_get_hospital(player));
 	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
 }
 
@@ -376,7 +382,7 @@ void window_show_prisonday(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	char text[200];
-	sprintf(text , "»¹ĞèÒªÔÚ¼àÓü´ıÉÏ%dÌìÄØ",player_get_prison(player));
+	sprintf(text , "è¿˜éœ€è¦åœ¨ç›‘ç‹±å¾…ä¸Š%då¤©å‘¢",player_get_prison(player));
 	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
 }
 
@@ -385,11 +391,9 @@ void window_show_point(struct window *window,int state){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	switch(state){
-		case 1: sprintf(text,"¹§Ï²»ñµÃ10µãÈ¯!");
-		case 2:	sprintf(text,"¹§Ï²»ñµÃ20µãÈ¯!");
-		case 3:	sprintf(text,"¹§Ï²»ñµÃ50µãÈ¯!");
-	}
+    const int points[] = {0, 10, 30, 50};
+    if (state < 1 || state > 3) return;
+    snprintf(text, sizeof(text), "æ­å–œè·å¾—%dç‚¹åˆ¸!", points[state]);
 	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
 }
 
@@ -397,7 +401,7 @@ bool window_show_isUpgradeHouseMessage(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	int ok = MessageBox(window->hwd,"¿ÉÒÔ»¨·Ñ300½ğ±ÒÉı¼¶·¿Îİ",player_get_name(player), MB_OKCANCEL);
+	int ok = MessageBox(window->hwd,"å¯ä»¥èŠ±è´¹300ç°é‡‘å‡çº§æˆ¿å±‹",player_get_name(player), MB_OKCANCEL);
 	
 	if(ok == IDOK) return true;
 	return false;
@@ -407,7 +411,7 @@ bool window_show_isBuyHouseMessage(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	int ok = MessageBox(window->hwd,"¿ÉÒÔ»¨·Ñ500½ğ±Ò¹ºÂò·¿Îİ",player_get_name(player),MB_OKCANCEL);
+	int ok = MessageBox(window->hwd,"å¯ä»¥èŠ±è´¹500ç°é‡‘è´­ä¹°æˆ¿å±‹",player_get_name(player),MB_OKCANCEL);
 	
 	if(ok == IDOK) return true;
 	return false;
@@ -417,7 +421,7 @@ bool window_show_isBuyLotteryMessage(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	int ok = MessageBox(window->hwd,"¿ÉÒÔ»¨·Ñ200½ğ±Ò¹ºÂòÒ»ÕÅ²ÊÆ±",player_get_name(player),MB_OKCANCEL);
+	int ok = MessageBox(window->hwd,"å¯ä»¥èŠ±è´¹200ç°é‡‘è´­ä¹°ä¸€å¼ å½©ç¥¨",player_get_name(player),MB_OKCANCEL);
 	
 	if(ok == IDOK) return true;
 	return false;
@@ -428,7 +432,7 @@ bool window_show_isBuyCardMessage(struct window *window){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	
-	int ok = MessageBox(window->hwd , "¿ÉÒÔ»¨·Ñ50µãÈ¯³éÈ¡Ò»ÕÅ¿¨Æ¬",player_get_name(player),MB_OKCANCEL);
+	int ok = MessageBox(window->hwd , "å¯ä»¥èŠ±è´¹50ç‚¹åˆ¸æŠ½å–ä¸€å¼ å¡ç‰‡",player_get_name(player),MB_OKCANCEL);
 	if(ok == IDOK) return true;
 	
 	return false;
@@ -440,7 +444,7 @@ bool window_show_isUseCardMessage(struct window *window){
 	
 	char text[200];
 	struct card *card = player_get_card(player);
-	sprintf(text , "ÊÇ·ñÊ¹ÓÃ%s,¿¨Æ¬Ğ§¹ûÎª%s",card_get_name(card),card_get_instruction(card));
+	sprintf(text , "æ˜¯å¦ä½¿ç”¨%s,å¡ç‰‡æ•ˆæœä¸º%s",card_get_name(card),card_get_instruction(card));
 	
 	int ok = MessageBox(window->hwd , text , player_get_name(player),MB_OKCANCEL);
 	if(ok == IDOK) return true;
@@ -456,39 +460,35 @@ void window_show_over(struct window *window){
 	clearrectangle(0 , 0 , window->width , window->height);
 	
 	if(player_get_cash(player1) < 0){
-		window_show_winner(player2, 200 , 20);
-		window_show_loser(player1, 800 , 20);
+		window_show_winner(window, player2, 200 , 20);
+		window_show_loser(window, player1, 800 , 20);
 	} else {
-		window_show_winner(player1, 200 , 20);
-		window_show_loser(player2, 800 , 20);
+		window_show_winner(window, player1, 200 , 20);
+		window_show_loser(window, player2, 800 , 20);
 	}
 	
 	getchar();
 }
 
-static void window_show_winner(struct player *player, int x , int y){
-	IMAGE img;
-	IMAGE win;
+static void window_show_winner(struct window *window, struct player *player, int x , int y){
 	
 	char path[100];
     snprintf(path, sizeof(path), "./images/player/%d/smile.png", player_get_number(player));
 
-	loadimage(&img, path);	
-	loadimage(&win ,"./images/effect/win_/13.png");
+	IMAGE &img = cached_image(window, path);
+	IMAGE &win = cached_image(window, "./images/effect/win_/13.png");
 	
 	putimage(x , y ,&win);
 	putimage(x , y + win.getheight() , &img);
 }
 
-static void window_show_loser(struct player *player, int x,int y){
-	IMAGE img;
-	IMAGE loser;
+static void window_show_loser(struct window *window, struct player *player, int x,int y){
 	
 	char path[100];
     snprintf(path, sizeof(path), "./images/player/%d/sad.png", player_get_number(player));
 
-	loadimage(&loser ,"./images/effect/lose_/12.png");
-	loadimage(&img , path);
+	IMAGE &loser = cached_image(window, "./images/effect/lose_/12.png");
+	IMAGE &img = cached_image(window, path);
 	
 	putimage(x , y ,&loser);
 	putimage(x , y + loser.getheight() , &img);

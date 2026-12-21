@@ -1,22 +1,28 @@
 cmake_minimum_required(VERSION 3.16)
-
 project(MonopolyEasyX LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-
-if(NOT WIN32)
-    message(WARNING "This game uses EasyX and Windows APIs. Configure is allowed, but the executable target is only created on Windows.")
-    return()
+if(MSVC)
+    add_compile_options(/source-charset:utf-8)
 endif()
 
-file(GLOB_RECURSE MONOPOLY_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
-)
+add_library(monopoly_core STATIC
+    src/game.cpp src/controller.cpp
+    src/model/card.cpp src/model/dice.cpp src/model/house.cpp
+    src/model/map.cpp src/model/player.cpp)
+target_include_directories(monopoly_core PUBLIC include)
 
-add_executable(monopoly ${MONOPOLY_SOURCES})
+if(WIN32)
+    add_executable(monopoly src/main.cpp src/app.cpp src/window.cpp)
+    target_link_libraries(monopoly PRIVATE monopoly_core)
+    set_property(TARGET monopoly PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 
-target_include_directories(monopoly PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(monopoly_tests tests/rules.cpp)
+    target_link_libraries(monopoly_tests PRIVATE monopoly_core)
+    add_test(NAME rules COMMAND monopoly_tests)
+endif()
