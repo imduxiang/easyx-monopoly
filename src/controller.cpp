@@ -57,9 +57,9 @@ void controller_set_window(controller *controller, window *window){
 
 void click_dice_event(controller *controller){
 	struct game *game = controller->game;
-	struct player *player = game_get_nowplayer(game);
+	if (game_is_over(game)) return;
 	
-	// ½×¶Î1 £º ×¼±¸ 
+	// é˜¶æ®µ1 ï¼š å‡†å¤‡
 	if(game_is_prison(controller->game)){
 		window_show_prisonday(controller->window);
 		game_reduce_prisonday(game);
@@ -127,10 +127,15 @@ void click_dice_event(controller *controller){
 			prison_event(controller);
 			break;
 	}
-	game_turn_round(game);
-	window_fresh(controller->window);
-	
-	// Ê¹ÓÃ¿¨Æ¬ 
+    // Settle this player's loss before the next player can use a card.
+    if (game_is_over(game)) {
+        window_show_over(controller->window);
+        return;
+    }
+    game_turn_round(game);
+    window_fresh(controller->window);
+
+    // ä½¿ç”¨å¡ç‰‡
 	if(game_is_card(controller->game) ){
 		if( window_show_isUseCardMessage(controller->window) ){
 			game_use_card(controller->game);
@@ -138,24 +143,21 @@ void click_dice_event(controller *controller){
 		window_fresh(controller->window);
 	}
 	
-	if( game_is_over(game) ){
-		window_show_over(controller->window);
-		exit(0);
-	}
+
 }
 
 static void space_event(struct controller *controller){
 	switch(game_put_space(controller->game)){
-		/* ËµÃ÷¿ÉÒÔÉý¼¶·¿ÎÝ */
+		/* è¯´æ˜Žå¯ä»¥å‡çº§æˆ¿å±‹ */
 		case 1: {
 			if(window_show_isUpgradeHouseMessage(controller->window))
 			game_upgrade_house(controller->game);
 	
 			break;
 		}
-		/* ËµÃ÷ÐèÒªÖ§¸¶·¿ÎÝ·ÑÓÃ */ 
+		/* è¯´æ˜Žéœ€è¦æ”¯ä»˜æˆ¿å±‹è´¹ç”¨ */
 		case 2: game_pay_cash(controller->game); break;
-		/* ËµÃ÷¿ÉÒÔ½¨Ôì·¿ÎÝ*/
+		/* è¯´æ˜Žå¯ä»¥å»ºé€ æˆ¿å±‹*/
 		case 3:{
 			if(window_show_isBuyHouseMessage(controller->window))
 			game_buy_house(controller->game);
@@ -171,65 +173,35 @@ static void point_event(struct controller *controller,int state){
 	 return ;
 }
 
-static void shop_event(struct controller *controller){
-	if( !game_is_coin(controller->game) || game_is_card(controller->game)) return ;
-	
-	if( window_show_isBuyCardMessage(controller->window) ){
-		
-		struct dice *dice = NULL;
-		dice = dice_create(-1);
-		dice_roll(dice , 1);
-		
-		int cardRandom = dice_get_point(dice);
-		
-		dice_destroy(dice);
-		game_put_shop(controller->game,cardRandom);
-	}
-	return ;
+static void shop_event(struct controller *controller) {
+    struct game *game = controller->game;
+    if (game_is_coin(game) && !game_is_card(game) && window_show_isBuyCardMessage(controller->window)) {
+        game_put_shop(game, dice_random(CardCount));
+    }
 }
 
 static void lottery_event(struct controller *controller){
-	if(window_show_isBuyLotteryMessage(controller->window)){
+	if (player_get_cash(game_get_nowplayer(controller->game)) >= 200 &&
+        window_show_isBuyLotteryMessage(controller->window)) {
 		game_buy_lottery(controller->game);
 		return ;
 	}
 }
 
-static void news_event(struct controller *controller){ //ÕâÀïÓÐ¶ÔÁÙÊ±÷»×ÓµÄ¿É¼ûÐÔ 
-	int newsRandom = 0;
-	struct dice *dice = NULL;
-	
-	dice = dice_create(-1);
-	dice_roll(dice , 15);
-	newsRandom = dice_get_point(dice);
-	dice_destroy(dice);
-
+static void news_event(struct controller *controller){
+    const int newsRandom = dice_random(15);
 	game_put_news(controller->game ,newsRandom);
 	window_show_news(controller->window , newsRandom);
 }
 
 static void hospital_event(struct controller *controller){
-	int hospitalRandom = 0;
-	struct dice *dice = NULL;
-	
-	dice = dice_create(-1);
-	dice_roll(dice , 2);
-	hospitalRandom = dice_get_point(dice);
-	dice_destroy(dice);
-	
+    const int hospitalRandom = dice_random(2);
 	game_put_hospital(controller->game);
 	window_show_hospital(controller->window , hospitalRandom);
 }
 
 static void park_event(struct controller *controller){
-	int parkRandom = 0;
-	struct dice *dice = NULL;
-	
-	dice = dice_create(-1);
-	dice_roll(dice , 4);
-	parkRandom = dice_get_point(dice);
-	dice_destroy(dice);
-
+    const int parkRandom = dice_random(4);
 	game_put_park(controller->game , parkRandom);
 	window_show_park(controller->window , parkRandom);
 }
@@ -242,14 +214,7 @@ static void bank_event(struct controller *controller){
 }
 
 static void prison_event(struct controller *controller){
-	int prisonRandom = 0;
-	struct dice *dice = NULL;
-	
-	dice = dice_create(-1);
-	dice_roll(dice , 3);
-	prisonRandom = dice_get_point(dice);
-	dice_destroy(dice);
-	
+    const int prisonRandom = dice_random(3);
 	game_put_prison(controller->game);
 	window_show_prison(controller->window , prisonRandom);
 }

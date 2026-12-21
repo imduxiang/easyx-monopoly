@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include <random>
+#include <cassert>
 
 #include "model/dice.h"
 
@@ -22,11 +23,23 @@ void dice_destroy(struct dice *dice){
 	free(dice);
 }
 
-void dice_roll(struct dice *dice,int max){
-	srand((unsigned int)time(NULL));
-	dice->point = rand() % max + 1;	
+static std::mt19937& engine() {
+    static std::mt19937 rng(std::random_device{}());
+    return rng;
 }
 
+void dice_seed(unsigned int seed) {
+    engine().seed(seed);
+}
+
+int dice_random(int upper_bound) {
+    assert(upper_bound > 0);
+    return std::uniform_int_distribution<int>(1, upper_bound)(engine());
+}
+
+void dice_roll(struct dice *dice, int upper_bound) {
+    dice->point = dice_random(upper_bound);
+}
 
 int dice_get_point(struct dice *dice){
 	return dice->point;

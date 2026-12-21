@@ -10,9 +10,9 @@
 #include "app.h"
 
 struct app{
-	game *game;
-	controller *controller;
-	window *window;
+	struct game *game;
+	struct controller *controller;
+	struct window *window;
 };
 
 struct app *app_create(){
@@ -23,7 +23,11 @@ struct app *app_create(){
 	app->window = window_create(1300,550);
 	app->controller = controller_create();
 	
-	controller_set_game(app->controller , app->game);
+	if (!app->game || !app->controller || !app->window) {
+        app_destroy(app);
+        return NULL;
+    }
+    controller_set_game(app->controller , app->game);
 	controller_set_window(app->controller , app->window);
 	
 	window_set_controller(app->window , app->controller);
@@ -44,9 +48,10 @@ void app_destroy(app *app){
 
 void app_run(app *app){
 	window_show(app->window);
-	while (true) { 
+	while (!game_is_over(app->game)) {
         if (!MouseHit()) {
         	if (_kbhit()) break;
+            Sleep(10);
         	continue;
 		} 
         MOUSEMSG msg = GetMouseMsg();

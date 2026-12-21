@@ -1,6 +1,9 @@
 #ifndef MONOPOLY_MODEL_CARD_H
 #define MONOPOLY_MODEL_CARD_H
 
+enum CardType { ExchangeCard = 1, RobCard, AverageCard, UpgradeCard };
+constexpr int CardCount = UpgradeCard;
+
 struct card;
 struct card *card_create(const char *name,int number);
 void card_destroy(struct card *card);
