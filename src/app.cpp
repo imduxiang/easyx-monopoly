@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include "game.h"
+#include "session.h"
 #include "controller.h"
 #include "window.h"
 #include "app.h"
@@ -46,19 +47,28 @@ void app_destroy(app *app){
 	free(app);
 }
 
-void app_run(app *app){
-	window_show(app->window);
-	while (!game_is_over(app->game)) {
+void app_run(app* app) {
+    GameSession& session = game_session(app->game);
+    window_show(app->window);
+    controller_start(app->controller);
+    puts("P: pause/resume in console. Esc: exit.");
+    while (session.phase() != GamePhase::Finished) {
+        if (_kbhit()) {
+            const int key = _getch();
+            if (key == 27) break;
+            if (key == 'p' || key == 'P') {
+                if (session.pause()) puts("Paused. Press P to resume.");
+                else if (session.resume()) puts("Resumed.");
+            }
+        }
         if (!MouseHit()) {
-        	if (_kbhit()) break;
             Sleep(10);
-        	continue;
-		} 
-        MOUSEMSG msg = GetMouseMsg();
-        if (msg.uMsg == WM_LBUTTONDOWN) {            	
-            if (window_isDiceButtonClicked(app->window, msg.x , msg.y)) {
-            	click_dice_event(app->controller);
-			}
-		}      
+            continue;
+        }
+        const MOUSEMSG msg = GetMouseMsg();
+        if (msg.uMsg == WM_LBUTTONDOWN &&
+            window_isDiceButtonClicked(app->window, msg.x, msg.y)) {
+            click_dice_event(app->controller);
+        }
     }
 }

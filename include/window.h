@@ -20,9 +20,9 @@ void window_show_over(struct window *window);
 void window_show_news(struct window *window,int newsRandom);
 void window_show_park(struct window *window,int parkRandom);
 void window_show_hospital(struct window *window,int hospitalRandom);
-void window_show_hospitalday(struct window *window);
+void window_show_hospitalday(struct window *window, int days);
 void window_show_prison(struct window *window,int prisonRandom); 
-void window_show_prisonday(struct window *window);
+void window_show_prisonday(struct window *window, int days);
 void window_show_bank(struct window *window);
 void window_show_point(struct window *window,int state);
 	

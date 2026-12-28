@@ -9,7 +9,7 @@ if(MSVC)
 endif()
 
 add_library(monopoly_core STATIC
-    src/game.cpp src/controller.cpp
+    src/game.cpp src/session.cpp src/controller.cpp
     src/model/card.cpp src/model/dice.cpp src/model/house.cpp
     src/model/map.cpp src/model/player.cpp)
 target_include_directories(monopoly_core PUBLIC include)

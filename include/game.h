@@ -21,6 +21,9 @@ struct house *game_get_houses(struct game *game);
 void game_walk(struct game *game);
 void game_turn_round(struct game *game);
 void game_pay_cash(struct game *game);
+bool game_can_buy_house(struct game *game);
+bool game_can_upgrade_house(struct game *game);
+bool game_can_buy_lottery(struct game *game);
 void game_buy_house(struct game *game);
 void game_upgrade_house(struct game *game);
 void game_buy_lottery(struct game *game);
@@ -36,7 +39,8 @@ bool game_is_coin(struct game *game);
 
 int game_get_blocktype(struct game *game);
 
-int  game_put_space(struct game *game);
+enum PropertyStatus { Owned = 1, Rented = 2, Vacant = 3 };
+PropertyStatus game_put_space(struct game *game);
 void game_put_point(struct game *game,int state);
 void game_put_news(struct game *game,int newsRandom);
 void game_put_park(struct game *game,int parkRandom);

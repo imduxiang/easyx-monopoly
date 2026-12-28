@@ -1,14 +1,17 @@
 #include "controller.h"
 #include "game.h"
+#include "session.h"
 #include "window.h"
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 #define CHECK(condition) do { if (!(condition)) { \
     std::fprintf(stderr, "Line %d failed: %s\n", __LINE__, #condition); \
     std::abort(); } } while (false)
 
 // Headless UI for controller tests.
+static int buys = 0, upgrades = 0, skips = 0;
 static int endings = 0, card_prompts = 0;
 void window_show_over(window*) { ++endings; }
 void window_fresh(window*) {}
@@ -16,11 +19,11 @@ void window_show_news(window*, int) {}
 void window_show_park(window*, int) {}
 void window_show_hospital(window*, int) {}
 void window_show_prison(window*, int) {}
-void window_show_prisonday(window*) {}
-void window_show_hospitalday(window*) {}
+void window_show_prisonday(window*, int days) { CHECK(days > 0); ++skips; }
+void window_show_hospitalday(window*, int days) { CHECK(days > 0); ++skips; }
 void window_show_bank(window*) {}
-bool window_show_isUpgradeHouseMessage(window*) { return true; }
-bool window_show_isBuyHouseMessage(window*) { return true; }
+bool window_show_isUpgradeHouseMessage(window*) { ++upgrades; return true; }
+bool window_show_isBuyHouseMessage(window*) { ++buys; return true; }
 bool window_show_isBuyLotteryMessage(window*) { return true; }
 bool window_show_isBuyCardMessage(window*) { return true; }
 bool window_show_isUseCardMessage(window*) { ++card_prompts; return true; }
@@ -142,7 +145,51 @@ static void shop_and_lottery() {
     CHECK(player_get_cash(p) == 199);
 }
 
+static void skipped_turns() {
+    for (bool prison : {false, true}) {
+        Round r;
+        player* a = game_get_player1(r.g);
+        player* b = game_get_player2(r.g);
+        game_put_shop(r.g, UpgradeCard);
+        game_turn_round(r.g);
+        game_put_shop(r.g, UpgradeCard);
+        game_turn_round(r.g);
+        if (prison) player_set_prison(a, 1);
+        else player_set_hospital(a, 1);
+        const int before = card_prompts, skipped = skips;
+        controller_start(r.c);
+        CHECK(skips == skipped + 1 && card_prompts == before + 1);
+        CHECK(player_get_card(a) && !player_get_card(b));
+        CHECK(game_get_nowplayer(r.g) == b && game_session(r.g).turn().number() == 2);
+        CHECK(!player_get_prison(a) && !player_get_hospital(a));
+    }
+    Round r;
+    player_set_hospital(game_get_player1(r.g), 2);
+    player_set_prison(game_get_player2(r.g), 2);
+    const int skipped = skips;
+    controller_start(r.c);
+    CHECK(skips == skipped + 4 && game_session(r.g).turn().number() == 5);
+    CHECK(game_session(r.g).turn().phase() == TurnPhase::AwaitRoll);
+}
+
+static void unavailable_actions() {
+    Round poor;
+    player_set_cash(game_get_player1(poor.g), 499);
+    const int before = buys;
+    land(poor, 8, 21);
+    CHECK(buys == before);
+    Round full;
+    place(game_get_player1(full.g), 8);
+    game_buy_house(full.g);
+    for (int i = 1; i < MaxHouseLevel; ++i) game_upgrade_house(full.g);
+    const int old = upgrades;
+    land(full, 8, 21);
+    CHECK(upgrades == old);
+}
+
 int main() {
+    skipped_turns();
+    unavailable_actions();
     movement();
     rent(100);
     rent(300);
