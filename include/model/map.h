@@ -3,6 +3,12 @@
 
 struct map;
 
+// Values also select tiles in the board image.
+enum LandType {
+    LandEmpty = 0, LandSpace, LandPoint10, LandPoint30, LandPoint50,
+    LandShop, LandLottery, LandNews, LandHospital, LandPark, LandBank, LandPrison
+};
+
 struct map *map_create();
 void map_destroy(struct map *map);
 

@@ -46,19 +46,20 @@ void app_destroy(app *app){
 	free(app);
 }
 
-void app_run(app *app){
-	window_show(app->window);
-	while (!game_is_over(app->game)) {
-        if (!MouseHit()) {
-        	if (_kbhit()) break;
+void app_run(app *app) {
+    window_show(app->window);
+    while (!game_is_over(app->game)) {
+        ExMessage msg;
+        if (!peekmessage(&msg, EX_MOUSE)) {
+            if (_kbhit()) break;
             Sleep(10);
-        	continue;
-		} 
-        MOUSEMSG msg = GetMouseMsg();
-        if (msg.uMsg == WM_LBUTTONDOWN) {            	
-            if (window_isDiceButtonClicked(app->window, msg.x , msg.y)) {
-            	click_dice_event(app->controller);
-			}
-		}      
+            continue;
+        }
+        if (msg.message == WM_LBUTTONDOWN &&
+            window_isDiceButtonClicked(app->window, msg.x, msg.y)) {
+            click_dice_event(app->controller);
+            // Do not pass clicks queued during a notice to the next player.
+            flushmessage(EX_MOUSE);
+        }
     }
 }
