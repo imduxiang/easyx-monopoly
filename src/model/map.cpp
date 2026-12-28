@@ -3,19 +3,6 @@
 
 #include "model/map.h"
 
-const int SPACE = 1;
-const int PIONT_10 = 2;
-const int PIONT_30 = 3;
-const int PIONT_50 = 4;
-const int SHOP = 5;
-const int LOTTERY = 6;
-const int NEWS = 7;
-const int HOSPITAL = 8;
-const int PARK = 9;
-const int BANK = 10;
-const int PRISON = 11;
-const int NULL_SET = 0;
-
 struct map{
 	int row;
 	int col;
@@ -44,14 +31,14 @@ void map_destroy(struct map *map) {
 void map_init(struct map *map){
 	int data[8][13] = {
             // 模仿大富翁其中一个地图设置
-            {BANK, SPACE, NEWS, SPACE, NEWS, SPACE, LOTTERY, PRISON, SPACE, SPACE, NEWS, SPACE, NEWS},
-            {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_30},
-            {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_50},
-            {PIONT_10, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_10},
-            {PIONT_50, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_50},
-            {BANK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, SHOP},
-            {PIONT_50, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, PIONT_50},
-            {BANK, NEWS, SPACE, NEWS, SPACE, NEWS, SPACE, NEWS, HOSPITAL, NEWS, SPACE,SPACE, SPACE}
+            {LandBank, LandSpace, LandNews, LandSpace, LandNews, LandSpace, LandLottery, LandPrison, LandSpace, LandSpace, LandNews, LandSpace, LandNews},
+            {LandPark, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint30},
+            {LandPark, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandPoint10, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint10},
+            {LandPoint50, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandBank, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandShop},
+            {LandPoint50, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandBank, LandNews, LandSpace, LandNews, LandSpace, LandNews, LandSpace, LandNews, LandHospital, LandNews, LandSpace,LandSpace, LandSpace}
 		};
 		
 	for(int i = 0;i < 8;i++){

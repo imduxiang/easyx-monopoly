@@ -1,21 +1,12 @@
 #include <stdio.h> 
 #include <stdlib.h>
 
-#include "game.h"
+#include "game_internal.h"
 
 static void game_use_exchange_card(struct game *game);
 static void game_use_rob_card(struct game *game);
 static void game_use_average_card(struct game *game);
 static void game_use_upgrade_card(struct game *game);
-
-struct game{
-	struct map *map;
-	struct dice *dice;
-	struct player *player1;
-	struct player *player2;
-	struct player *nowplayer;
-	struct house *houses;
-};
 
 struct game *game_create() {
     struct game *game = (struct game *)calloc(1, sizeof(struct game));
@@ -32,6 +23,7 @@ struct game *game_create() {
     }
     map_init(game->map);
     game->nowplayer = game->player1;
+    game->turn = {TurnPhase::AwaitRoll, 0, TurnNotice::None, 0};
     return game;
 }
 
@@ -206,64 +198,51 @@ void game_put_point(struct game *game,int state){
 	return ;
 }
 
-int game_put_space(struct game *game){
-	struct house *head = game->houses;
-	struct player *player = game->nowplayer;
-	
-	struct house *p = house_get_next(head);
-	 
-	while(p != NULL){
-		if(house_get_x(p) == player_get_x(player) && house_get_y(p) == player_get_y(player)){
-			if(house_get_player(p) == player){
-				return 1;
-			} else {
-				return 2;
-			}
-		}
-		p = house_get_next(p);
-	}
-	
-	return 3;
+static house *house_here(game *g) {
+    for (house *h = house_get_next(g->houses); h; h = house_get_next(h)) {
+        if (house_get_x(h) == player_get_x(g->nowplayer) &&
+            house_get_y(h) == player_get_y(g->nowplayer)) return h;
+    }
+    return nullptr;
+}
+
+SpaceStatus game_put_space(game *g) {
+    house *h = house_here(g);
+    if (!h) return Vacant;
+    return house_get_player(h) == g->nowplayer ? OwnHouse : OtherHouse;
 }
 
 void game_buy_house(struct game *game){
 	struct player *player = game->nowplayer;
-	if (player_get_cash(player) < 500 || game_get_blocktype(game) != 1 || game_put_space(game) != 3) return;
+	if (player_get_cash(player) < HousePrice || game_get_blocktype(game) != LandSpace || game_put_space(game) != Vacant) return;
 	
-	struct house *house  = house_create(game_get_nowplayer(game) , 500 , 1 , player_get_x(player) , player_get_y(player));
+	struct house *house  = house_create(game_get_nowplayer(game) , HousePrice , 1 , player_get_x(player) , player_get_y(player));
 	if (!house) return;
 	house_add(game->houses , house);
-	player_set_cash(player , player_get_cash(player) - 500);
+	player_set_cash(player , player_get_cash(player) - HousePrice);
 	player_set_count(player , player_get_count(player) + 1);
 	return ;
 }
 
-void game_upgrade_house(struct game *game){
-	struct player *player = game->nowplayer;
-	if(player_get_cash(player) < 300) return ;
-	
-	struct house *head = game->houses;
-	struct house *p = house_get_next(head);
-	
-	while(p){
-		if(house_get_x(p) == player_get_x(player) && house_get_y(p)  == player_get_y(player)){
-			if (house_get_player(p) != player || house_get_level(p) >= MaxHouseLevel) return;
-			
-			house_set_level(p , house_get_level(p) + 1);
-			player_set_cash(player , player_get_cash(player) - 300); 
-			return ;
-		}
-		p = house_get_next(p);	
-	}
-	return ;
+bool game_can_upgrade_house(game *g) {
+    house *h = house_here(g);
+    return h && house_get_player(h) == g->nowplayer &&
+           house_get_level(h) < MaxHouseLevel && player_get_cash(g->nowplayer) >= UpgradePrice;
+}
+
+void game_upgrade_house(game *g) {
+    if (!game_can_upgrade_house(g)) return;
+    house *h = house_here(g);
+    house_set_level(h, house_get_level(h) + 1);
+    player_set_cash(g->nowplayer, player_get_cash(g->nowplayer) - UpgradePrice);
 }
 
 void game_buy_lottery(struct game *game) {
     struct player *player = game->nowplayer;
     const int cash = player_get_cash(player);
-    if (cash < 200) return;
+    if (cash < LotteryPrice) return;
     const int prize = dice_random(100) == 50 ? 10000 : 0;
-    player_set_cash(player, cash - 200 + prize);
+    player_set_cash(player, cash - LotteryPrice + prize);
 }
 
 void game_put_news(struct game *game,int newsRandom){
