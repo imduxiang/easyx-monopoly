@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include "game.h"
+#include "session.h"
 #include "controller.h"
 #include "window.h"
 #include "app.h"
@@ -46,19 +47,29 @@ void app_destroy(app *app){
 	free(app);
 }
 
-void app_run(app *app) {
+void app_run(app* app) {
+    GameSession& session = game_session(app->game);
     window_show(app->window);
-    while (!game_is_over(app->game)) {
+    controller_start(app->controller);
+    puts("P: pause/resume in console. Esc: exit.");
+    while (session.phase() != GamePhase::Finished) {
+        if (_kbhit()) {
+            const int key = _getch();
+            if (key == 27) break;
+            if (key == 'p' || key == 'P') {
+                if (session.pause()) puts("Paused. Press P to resume.");
+                else if (session.resume()) puts("Resumed.");
+            }
+        }
         ExMessage msg;
         if (!peekmessage(&msg, EX_MOUSE)) {
-            if (_kbhit()) break;
             Sleep(10);
             continue;
         }
         if (msg.message == WM_LBUTTONDOWN &&
             window_isDiceButtonClicked(app->window, msg.x, msg.y)) {
             click_dice_event(app->controller);
-            // Do not pass clicks queued during a notice to the next player.
+            // Discard clicks queued while showing a modal notice.
             flushmessage(EX_MOUSE);
         }
     }

@@ -10,12 +10,19 @@ static void transition(game *g, TurnPhase phase, TurnNotice notice = TurnNotice:
     g->turn = {phase, g->turn.revision + 1, notice, variant};
 }
 
+void begin_turn(game* g) {
+    TurnPhase next = TurnPhase::AwaitRoll;
+    if (game_is_prison(g) || game_is_hospital(g)) next = TurnPhase::SkipTurn;
+    else if (game_is_card(g)) next = TurnPhase::UseCard;
+    transition(g, next);
+}
+
 static void roll(game *g) {
     // Leave the counter intact until the UI has shown how many days remain.
     if (game_is_prison(g)) {
-        transition(g, TurnPhase::EndTurn, TurnNotice::SkipPrison);
+        transition(g, TurnPhase::EndTurn, TurnNotice::SkipPrison, player_get_prison(g->nowplayer));
     } else if (game_is_hospital(g)) {
-        transition(g, TurnPhase::EndTurn, TurnNotice::SkipHospital);
+        transition(g, TurnPhase::EndTurn, TurnNotice::SkipHospital, player_get_hospital(g->nowplayer));
     } else {
         game_walk(g);
         transition(g, TurnPhase::ResolveLanding);
@@ -27,7 +34,6 @@ static void resolve_landing(game *g) {
     TurnNotice notice = TurnNotice::None;
     int variant = 0;
     const int land = game_get_blocktype(g);
-    const int cash = player_get_cash(g->nowplayer);
     switch (land) {
     case LandSpace:
         switch (game_put_space(g)) {
@@ -38,7 +44,7 @@ static void resolve_landing(game *g) {
             game_pay_cash(g);
             break;
         case Vacant:
-            if (cash >= HousePrice) next = TurnPhase::BuyHouse;
+            if (game_can_buy_house(g)) next = TurnPhase::BuyHouse;
             break;
         }
         break;
@@ -51,7 +57,7 @@ static void resolve_landing(game *g) {
         if (game_is_coin(g) && !game_is_card(g)) next = TurnPhase::BuyCard;
         break;
     case LandLottery:
-        if (cash >= LotteryPrice) next = TurnPhase::BuyLottery;
+        if (game_can_buy_lottery(g)) next = TurnPhase::BuyLottery;
         break;
     case LandNews:
         notice = TurnNotice::News;
@@ -83,7 +89,11 @@ static void resolve_landing(game *g) {
 
 bool turn_advance(game *g, unsigned long long revision) {
     if (!g || g->turn.revision != revision || game_is_over(g)) return false;
+    if (g->session.phase() != GamePhase::Playing) return false;
     switch (g->turn.phase) {
+    case TurnPhase::SkipTurn:
+        roll(g); // Emits a notice without consuming a die roll.
+        return true;
     case TurnPhase::ResolveLanding:
         resolve_landing(g);
         return true;
@@ -91,7 +101,8 @@ bool turn_advance(game *g, unsigned long long revision) {
         if (g->turn.notice == TurnNotice::SkipPrison) game_reduce_prisonday(g);
         if (g->turn.notice == TurnNotice::SkipHospital) game_reduce_hospitalday(g);
         game_turn_round(g);
-        transition(g, game_is_card(g) ? TurnPhase::UseCard : TurnPhase::AwaitRoll);
+        ++g->session.number_;
+        begin_turn(g);
         return true;
     default:
         return false;
@@ -102,8 +113,16 @@ bool turn_submit(game *g, const player *actor, unsigned long long revision, Turn
     if (!g || actor != g->nowplayer || revision != g->turn.revision || game_is_over(g))
         return false;
 
+    // The original turn API permits starting a fresh match with its first roll.
+    // Validate the input before starting so rejected commands never change state.
+    if (g->session.phase() == GamePhase::Ready) {
+        if (action != TurnAction::Roll || game_is_card(g)) return false;
+        if (!g->session.start()) return false;
+    }
+    if (g->session.phase() != GamePhase::Playing) return false;
     if (action == TurnAction::Roll) {
-        if (g->turn.phase != TurnPhase::AwaitRoll) return false;
+        if (g->turn.phase != TurnPhase::AwaitRoll && g->turn.phase != TurnPhase::SkipTurn)
+            return false;
         roll(g);
         return true;
     }

@@ -370,19 +370,19 @@ void window_show_prison(struct window *window,int prisonRandom){
 	MessageBox(window->hwd, prisontip[prisonRandom] , player_get_name(player), MB_OKCANCEL);
 }
 
-void window_show_hospitalday(struct window *window){
+void window_show_hospitalday(struct window *window, int days){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	char text[200];
-	sprintf(text , "还需要在医院待上%d天呢",player_get_hospital(player));
+	sprintf(text , "还需要在医院待上%d天呢",days);
 	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
 }
 
-void window_show_prisonday(struct window *window){
+void window_show_prisonday(struct window *window, int days){
 	struct game *game = window->game;
 	struct player *player = game_get_nowplayer(game);
 	char text[200];
-	sprintf(text , "还需要在监狱待上%d天呢",player_get_prison(player));
+	sprintf(text , "还需要在监狱待上%d天呢",days);
 	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
 }
 

@@ -14,6 +14,7 @@ struct window *controller_get_window(struct controller *controller);
 void controller_set_game(struct controller *controller, struct game *game);
 void controller_set_window(struct controller *controller, struct window *window);
 
+void controller_start(struct controller *controller);
 void click_dice_event(struct controller *controller);
 
 #endif

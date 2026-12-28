@@ -23,6 +23,8 @@ constexpr int UpgradePrice = 300;
 constexpr int LotteryPrice = 200;
 
 enum SpaceStatus { OwnHouse = 1, OtherHouse, Vacant };
+bool game_can_buy_house(struct game *game);
+bool game_can_buy_lottery(struct game *game);
 bool game_can_upgrade_house(struct game *game);
 void game_walk(struct game *game);
 void game_turn_round(struct game *game);

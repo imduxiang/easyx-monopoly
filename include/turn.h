@@ -6,7 +6,7 @@ struct player;
 
 enum class TurnPhase {
     AwaitRoll, ResolveLanding, BuyHouse, UpgradeHouse, BuyCard,
-    BuyLottery, EndTurn, UseCard, GameOver
+    BuyLottery, EndTurn, UseCard, GameOver, SkipTurn
 };
 
 enum class TurnAction { Roll, Accept, Decline };
@@ -19,7 +19,7 @@ struct TurnState {
     TurnPhase phase;
     unsigned long long revision;
     TurnNotice notice;
-    int variant;  // One-based event image or message index, zero if unused.
+    int variant;  // Event variant or remaining days before a skipped turn.
 };
 
 TurnState turn_state(const game *g);
