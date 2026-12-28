@@ -96,6 +96,20 @@ static void rent(int cash) {
     }
 }
 
+static void skipped_turn(bool prison) {
+    Round r;
+    player *a = game_get_player1(r.g), *b = game_get_player2(r.g);
+    game_put_shop(r.g, AverageCard);
+    game_turn_round(r.g);
+    if (prison) game_put_prison(r.g);
+    else game_put_hospital(r.g);
+    const int prompts = card_prompts;
+    click_dice_event(r.c);
+    CHECK(game_get_nowplayer(r.g) == a && !player_get_card(a));
+    CHECK(card_prompts == prompts + 1);
+    CHECK((prison ? player_get_prison(b) : player_get_hospital(b)) == 2);
+}
+
 static void houses() {
     Round r;
     player *a = game_get_player1(r.g), *b = game_get_player2(r.g);
@@ -160,7 +174,7 @@ static void skipped_turns() {
         controller_start(r.c);
         CHECK(skips == skipped + 1 && card_prompts == before + 1);
         CHECK(player_get_card(a) && !player_get_card(b));
-        CHECK(game_get_nowplayer(r.g) == b && game_session(r.g).turn().number() == 2);
+        CHECK(game_get_nowplayer(r.g) == b && game_session(r.g).turn_number() == 2);
         CHECK(!player_get_prison(a) && !player_get_hospital(a));
     }
     Round r;
@@ -168,8 +182,8 @@ static void skipped_turns() {
     player_set_prison(game_get_player2(r.g), 2);
     const int skipped = skips;
     controller_start(r.c);
-    CHECK(skips == skipped + 4 && game_session(r.g).turn().number() == 5);
-    CHECK(game_session(r.g).turn().phase() == TurnPhase::AwaitRoll);
+    CHECK(skips == skipped + 4 && game_session(r.g).turn_number() == 5);
+    CHECK(turn_state(r.g).phase == TurnPhase::AwaitRoll);
 }
 
 static void unavailable_actions() {
@@ -193,6 +207,8 @@ int main() {
     movement();
     rent(100);
     rent(300);
+    skipped_turn(true);
+    skipped_turn(false);
     houses();
     shop_and_lottery();
     std::puts("Passed 228 moves, bankruptcy, turn order, houses, cards and lottery");

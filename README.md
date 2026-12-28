@@ -21,7 +21,7 @@ ctest -C Debug --output-on-failure
 
 ### Windows 图形客户端
 
-安装 EasyX，使用 MSVC、多字节字符集和 UTF-8 源文件。请将图片解压到项目根目录下的 `images/`，从项目根目录启动。
+安装支持 `ExMessage`、`peekmessage` 和 `flushmessage` 的 EasyX。源文件为 UTF-8，MSVC 使用多字节字符集。MinGW 需要匹配架构和运行库的 `libeasyx.a`，CMake 为图形客户端设置 GBK 执行字符集。请将图片解压到项目根目录下的 `images/`，从项目根目录启动。
 
 ```powershell
 cmake -S . -B build-win -DBUILD_EASYX_CLIENT=ON
@@ -33,7 +33,7 @@ cmake --build build-win --target monopoly --config Debug
 
 ## 两个状态机
 
-[include/session.h](include/session.h) 声明接口，[src/session.cpp](src/session.cpp) 实现状态转换。每个 `game` 拥有一个 `GameSession`，会话内部管理一个 `TurnMachine`。
+[GameSession](include/session.h) 管理开局、暂停、恢复和回合号。[TurnState](include/turn.h) 记录当前阶段、版本号及事件。两个客户端都通过 [turn.cpp](src/turn.cpp) 推进同一套回合规则。
 
 ### 整局游戏
 
@@ -47,34 +47,37 @@ stateDiagram-v2
     Finished --> [*]
 ```
 
-创建对局时完成初始化。仅在 Playing 状态允许推进回合或提交操作。暂停不会重置回合。终局后所有操作均被拒绝，再开一局需新建 game。
+创建对局时完成初始化。推荐显式调用 `start()`。为兼容旧的回合接口，初始玩家无卡时，首次有效掷骰也能启动对局。暂停不会重置回合。终局后所有操作均被拒绝，再开一局需新建 game。
 
 ### 玩家回合
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Start
-    Start --> End: 住院或入狱，扣减一次
-    Start --> AwaitDecision: 持卡
-    Start --> AwaitRoll: 无卡
-    AwaitDecision --> AwaitRoll: 使用或保留卡片
-    AwaitRoll --> ResolveTile: 掷骰并移动
-    ResolveTile --> AwaitDecision: 可购买或升级
-    AwaitDecision --> End: 接受或放弃地块操作
-    ResolveTile --> End: 自动事件结算
-    ResolveTile --> Finished: 破产
-    End --> Start: 换人并增加回合号
-    Finished --> [*]
+    [*] --> Check
+    Check --> SkipTurn: 住院或入狱
+    SkipTurn --> EndTurn: 提示剩余天数
+    Check --> UseCard: 持卡
+    UseCard --> AwaitRoll: 使用或保留卡片
+    Check --> AwaitRoll: 无卡
+    AwaitRoll --> ResolveLanding: 掷骰并移动
+    ResolveLanding --> Choice: 购买或升级
+    Choice --> EndTurn: 确认或取消
+    ResolveLanding --> EndTurn: 自动结算
+    ResolveLanding --> GameOver: 破产
+    EndTurn --> Check: 换人并增加回合号
+    GameOver --> [*]
 ```
 
+图中 Check 表示 `begin_turn()` 的即时判断。Choice 概括 BuyHouse、UpgradeHouse、BuyLottery、BuyCard 四种互斥选择。
+
 - 住院或入狱期间不能用卡。连续跳过回合时，每次只扣减当前玩家一次停留天数。
-- 换人只发生在 End。破产后保留破产玩家为当前玩家，下一位玩家没有用卡机会。余额为零仍可继续。
+- 换人只发生在 EndTurn。破产后保留破产玩家为当前玩家，下一位玩家没有用卡机会。余额为零仍可继续。
 - 买房需 500 现金，升级需 300 现金，普通升级和升级卡的上限都是 5 级。无法执行的操作不会弹出确认框。
 - 商店抽卡需要 50 点券，已有卡片时不能再抽。彩票格位于从起点顺时针第 6 格，票价 200，中奖概率 1%，奖金 10000。
 
 ## 接入游戏核心
 
-`monopoly_core` 只编译 game、session 和 model。只需要核心静态库时，从项目根目录执行以下命令。
+`monopoly_core` 只编译 game、session、turn 和 model。只需要核心静态库时，从项目根目录执行以下命令。
 
 ```sh
 cmake -S . -B build-core -DBUILD_EASYX_CLIENT=OFF -DBUILD_CLI=OFF -DBUILD_TESTING=OFF
@@ -82,13 +85,14 @@ cmake --build build-core --target monopoly_core --config Release
 ```
 
 1. 用 `game_create()` 创建对局，确认成功后通过 `game_session(board)` 获取引用并调用一次 `start()`。
-2. 对 Start、ResolveTile、End 调用 `advance()`，按 `StepResult.notice` 和 `value` 显示事件。游戏自动处理移动与结算，动画时长由客户端决定。
-3. 在 AwaitRoll 等待 `Action::Roll`。在 AwaitDecision 读取 `turn().decision()`，等待 `Action::Accept` 或 `Action::Decline`。输入到达时调用 `submit(actor, action)`。等待期间调用 `advance()` 不会替玩家回答。
-4. 非当前玩家、错误阶段和暂停期间的行动返回 `accepted == false`。Finished 时显示结果。用 `game_destroy()` 释放对局后，其内部引用全部失效。
+2. 调用 `turn_state(board)` 读取快照。对 ResolveLanding、SkipTurn、EndTurn 调用 `turn_advance(board, state.revision)`，然后读取新快照的 notice 和 variant。
+3. 在 AwaitRoll 等待 Roll。用卡、购买或升级时等待 Accept 或 Decline。记录展示提示时的玩家和版本号，调用 `turn_submit(board, actor, state.revision, action)`。自动推进不会替玩家回答问题。
+4. 非当前玩家、过期版本、错误阶段和暂停期间的操作会返回 false。暂停及恢复都会更新版本号，恢复后应重新获取快照。GameOver 时显示结果。用 `game_destroy()` 释放对局后，内部引用全部失效。
 
-完整示例见 [src/cli.cpp](src/cli.cpp)。[src/controller.cpp](src/controller.cpp) 将 EasyX 鼠标事件和弹窗答案转换成相同的核心操作。底层规则函数供核心和测试使用，客户端应通过会话提交操作。
+完整示例见 [src/cli.cpp](src/cli.cpp)。[src/controller.cpp](src/controller.cpp) 将 EasyX 鼠标事件和弹窗答案转换成相同的核心操作。底层规则函数供核心和测试使用，客户端应通过回合接口提交操作。
 
 ## 自动测试
 
 - [tests/rules.cpp](tests/rules.cpp) 使用模拟窗口，检查 228 种移动组合、租金、跳过回合、房屋升级、商店、卡片和彩票。
+- [tests/turns.cpp](tests/turns.cpp) 检查过期指令、玩家身份、回合切换、住院、入狱和破产事件。
 - [tests/session.cpp](tests/session.cpp) 仅链接核心，检查非法操作、暂停恢复、拒绝决策、破产终止以及 100 个固定随机种子的完整对局。

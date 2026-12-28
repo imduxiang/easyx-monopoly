@@ -1,15 +1,13 @@
 #ifndef MONOPOLY_MODEL_MAP_H
 #define MONOPOLY_MODEL_MAP_H
 
-// Values are also the column indices (plus one) in the land sprite sheet.
-namespace tile {
-enum Type {
-    NULL_SET = 0, SPACE, POINT_10, POINT_30, POINT_50, SHOP, LOTTERY,
-    NEWS, HOSPITAL, PARK, BANK, PRISON
-};
-}
-
 struct map;
+
+// Values also select tiles in the board image.
+enum LandType {
+    LandEmpty = 0, LandSpace, LandPoint10, LandPoint30, LandPoint50,
+    LandShop, LandLottery, LandNews, LandHospital, LandPark, LandBank, LandPrison
+};
 
 struct map *map_create();
 void map_destroy(struct map *map);

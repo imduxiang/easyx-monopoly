@@ -12,7 +12,11 @@ struct Match {
     std::unique_ptr<game, decltype(&game_destroy)> storage{game_create(), game_destroy};
     game* board = storage.get();
     GameSession& session = game_session(board);
-    const TurnMachine& turn = session.turn();
+    TurnState state() const { return turn_state(board); }
+    bool advance() { return turn_advance(board, state().revision); }
+    bool submit(player* actor, TurnAction action) {
+        return turn_submit(board, actor, state().revision, action);
+    }
     player* a = game_get_player1(board);
     player* b = game_get_player2(board);
 
@@ -20,37 +24,40 @@ struct Match {
         dice_seed(42);
         player_set_x(game_get_nowplayer(board), (8 - dice_random(6)) * 60);
         dice_seed(42);
-        CHECK(session.submit(game_get_nowplayer(board), Action::Roll).accepted);
-        CHECK(turn.phase() == TurnPhase::ResolveTile);
-        CHECK(!session.submit(game_get_nowplayer(board), Action::Roll).accepted);
-        CHECK(session.advance().accepted);
+        CHECK(submit(game_get_nowplayer(board), TurnAction::Roll));
+        CHECK(state().phase == TurnPhase::ResolveLanding);
+        CHECK(!submit(game_get_nowplayer(board), TurnAction::Roll));
+        CHECK(advance());
     }
 };
 
 static void lifecycle_and_decisions() {
     Match m;
     CHECK(m.session.phase() == GamePhase::Ready);
-    CHECK(!m.session.pause() && !m.session.resume() && !m.session.advance().accepted);
-    CHECK(!m.session.submit(m.a, Action::Roll).accepted);
+    CHECK(!m.session.pause() && !m.session.resume() && !m.advance());
+    CHECK(!m.submit(m.a, TurnAction::Accept));
+    CHECK(!m.submit(m.b, TurnAction::Roll));
     CHECK(m.session.start() && !m.session.start());
-    CHECK(m.session.advance().accepted && m.turn.phase() == TurnPhase::AwaitRoll);
-    CHECK(!m.session.submit(m.b, Action::Roll).accepted);
-    CHECK(!m.session.submit(m.a, Action::Accept).accepted);
-    CHECK(!m.session.advance().accepted && player_get_x(m.a) == 0);
+    CHECK(m.state().phase == TurnPhase::AwaitRoll);
+    CHECK(!m.submit(m.b, TurnAction::Roll));
+    CHECK(!m.submit(m.a, TurnAction::Accept));
+    CHECK(!m.advance() && player_get_x(m.a) == 0);
     m.roll_to_eight();
-    CHECK(m.turn.phase() == TurnPhase::AwaitDecision && m.turn.decision() == Decision::BuyHouse);
-    CHECK(!m.session.advance().accepted);
-    CHECK(!m.session.submit(m.a, Action::Roll).accepted);
+    CHECK(m.state().phase == TurnPhase::BuyHouse);
+    CHECK(!m.advance());
+    CHECK(!m.submit(m.a, TurnAction::Roll));
+    const auto oldPrompt = m.state().revision;
     CHECK(m.session.pause() && !m.session.pause());
-    CHECK(!m.session.submit(m.a, Action::Accept).accepted && !m.session.advance().accepted);
+    CHECK(!m.submit(m.a, TurnAction::Accept) && !m.advance());
     CHECK(!m.session.start() && m.session.resume() && !m.session.resume());
-    CHECK(m.turn.decision() == Decision::BuyHouse && player_get_cash(m.a) == 10000);
-    CHECK(!m.session.submit(m.b, Action::Accept).accepted);
-    CHECK(m.session.submit(m.a, Action::Accept).accepted);
-    CHECK(!m.session.submit(m.a, Action::Accept).accepted);
-    CHECK(m.turn.phase() == TurnPhase::End && m.turn.decision() == Decision::None);
+    CHECK(m.state().phase == TurnPhase::BuyHouse && player_get_cash(m.a) == 10000);
+    CHECK(!turn_submit(m.board, m.a, oldPrompt, TurnAction::Accept));
+    CHECK(!m.submit(m.b, TurnAction::Accept));
+    CHECK(m.submit(m.a, TurnAction::Accept));
+    CHECK(!m.submit(m.a, TurnAction::Accept));
+    CHECK(m.state().phase == TurnPhase::EndTurn);
     CHECK(player_get_cash(m.a) == 9500 && player_get_count(m.a) == 1);
-    CHECK(m.session.advance().accepted && m.turn.number() == 2);
+    CHECK(m.advance() && m.session.turn_number() == 2);
     CHECK(game_get_nowplayer(m.board) == m.b);
 }
 
@@ -60,17 +67,19 @@ static void skip_and_decline() {
     player_set_hospital(m.b, 1);
     game_put_shop(m.board, UpgradeCard);
     CHECK(m.session.start());
-    StepResult first = m.session.advance();
-    CHECK(first.notice == Notice::PrisonDay && first.value == 1 && player_get_card(m.a));
-    CHECK(m.session.advance().accepted);
-    StepResult second = m.session.advance();
-    CHECK(second.notice == Notice::HospitalDay && second.value == 1);
-    CHECK(m.session.advance().accepted && m.session.advance().accepted);
-    CHECK(m.turn.number() == 3 && m.turn.decision() == Decision::UseCard);
-    CHECK(m.session.submit(m.a, Action::Decline).accepted && player_get_card(m.a));
-    CHECK(m.turn.phase() == TurnPhase::AwaitRoll);
+    CHECK(m.advance());
+    TurnState first = m.state();
+    CHECK(first.notice == TurnNotice::SkipPrison && first.variant == 1 && player_get_card(m.a));
+    CHECK(m.advance());
+    CHECK(m.advance());
+    TurnState second = m.state();
+    CHECK(second.notice == TurnNotice::SkipHospital && second.variant == 1);
+    CHECK(m.advance());
+    CHECK(m.session.turn_number() == 3 && m.state().phase == TurnPhase::UseCard);
+    CHECK(m.submit(m.a, TurnAction::Decline) && player_get_card(m.a));
+    CHECK(m.state().phase == TurnPhase::AwaitRoll);
     m.roll_to_eight();
-    CHECK(m.session.submit(m.a, Action::Decline).accepted);
+    CHECK(m.submit(m.a, TurnAction::Decline));
     CHECK(player_get_cash(m.a) == 10000 && player_get_count(m.a) == 0);
 }
 
@@ -81,13 +90,13 @@ static void bankruptcy() {
     game_put_shop(m.board, AverageCard);
     game_turn_round(m.board);
     player_set_cash(m.b, 299);
-    CHECK(m.session.start() && m.session.advance().accepted);
+    CHECK(m.session.start());
     m.roll_to_eight();
-    CHECK(m.turn.phase() == TurnPhase::Finished && m.session.phase() == GamePhase::Finished);
+    CHECK(m.state().phase == TurnPhase::GameOver && m.session.phase() == GamePhase::Finished);
     CHECK(!m.session.resume() && !m.session.start() && !m.session.pause());
-    CHECK(!m.session.advance().accepted && !m.session.submit(m.b, Action::Roll).accepted);
+    CHECK(!m.advance() && !m.submit(m.b, TurnAction::Roll));
     CHECK(game_get_nowplayer(m.board) == m.b && player_get_cash(m.b) == -1);
-    CHECK(player_get_card(m.a) && m.turn.number() == 1);
+    CHECK(player_get_card(m.a) && m.session.turn_number() == 1);
 }
 
 // Use only the session API to drive play. A cap catches a stalled transition.
@@ -97,19 +106,22 @@ static void play_to_end(unsigned seed) {
     CHECK(m.session.start());
     for (int step = 0; step < 50000; ++step) {
         player* actor = game_get_nowplayer(m.board);
-        switch (m.turn.phase()) {
+        switch (m.state().phase) {
         case TurnPhase::AwaitRoll:
-            CHECK(m.session.submit(actor, Action::Roll).accepted);
+            CHECK(m.submit(actor, TurnAction::Roll));
             break;
-        case TurnPhase::AwaitDecision:
-            CHECK(m.turn.decision() != Decision::None);
-            CHECK(m.session.submit(actor, Action::Accept).accepted);
+        case TurnPhase::BuyHouse:
+        case TurnPhase::UpgradeHouse:
+        case TurnPhase::BuyCard:
+        case TurnPhase::BuyLottery:
+        case TurnPhase::UseCard:
+            CHECK(m.submit(actor, TurnAction::Accept));
             break;
-        case TurnPhase::Finished:
+        case TurnPhase::GameOver:
             CHECK(game_is_over(m.board) && m.session.phase() == GamePhase::Finished);
             return;
         default:
-            CHECK(m.session.advance().accepted);
+            CHECK(m.advance());
         }
     }
     CHECK(false);

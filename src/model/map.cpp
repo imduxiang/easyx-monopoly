@@ -29,17 +29,16 @@ void map_destroy(struct map *map) {
 }
 
 void map_init(struct map *map){
-    using namespace tile;
 	int data[8][13] = {
             // 模仿大富翁其中一个地图设置
-            {BANK, SPACE, NEWS, SPACE, NEWS, SPACE, LOTTERY, PRISON, SPACE, SPACE, NEWS, SPACE, NEWS},
-            {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, POINT_30},
-            {PARK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, POINT_50},
-            {POINT_10, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, POINT_10},
-            {POINT_50, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, POINT_50},
-            {BANK, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, SHOP},
-            {POINT_50, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, NULL_SET, POINT_50},
-            {BANK, NEWS, SPACE, NEWS, SPACE, NEWS, SPACE, NEWS, HOSPITAL, NEWS, SPACE,SPACE, SPACE}
+            {LandBank, LandSpace, LandNews, LandSpace, LandNews, LandSpace, LandLottery, LandPrison, LandSpace, LandSpace, LandNews, LandSpace, LandNews},
+            {LandPark, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint30},
+            {LandPark, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandPoint10, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint10},
+            {LandPoint50, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandBank, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandShop},
+            {LandPoint50, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandEmpty, LandPoint50},
+            {LandBank, LandNews, LandSpace, LandNews, LandSpace, LandNews, LandSpace, LandNews, LandHospital, LandNews, LandSpace,LandSpace, LandSpace}
 		};
 		
 	for(int i = 0;i < 8;i++){

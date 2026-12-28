@@ -2,27 +2,12 @@
 #include <stdlib.h>
 
 #include <new>
-#include "game.h"
-#include "session.h"
+#include "game_internal.h"
 
 static void game_use_exchange_card(struct game *game);
 static void game_use_rob_card(struct game *game);
 static void game_use_average_card(struct game *game);
 static void game_use_upgrade_card(struct game *game);
-
-struct game{
-	struct map *map;
-	struct dice *dice;
-	struct player *player1;
-	struct player *player2;
-	struct player *nowplayer;
-	struct house *houses;
-    GameSession session{*this};
-};
-
-GameSession& game_session(game* board) {
-    return board->session;
-}
 
 struct game *game_create() {
     struct game *game = new (std::nothrow) struct game();
@@ -206,38 +191,34 @@ void game_put_point(struct game *game,int state){
 	return ;
 }
 
-PropertyStatus game_put_space(game* board) {
+SpaceStatus game_put_space(game* board) {
     house* h = current_house(board);
     if (!h) return Vacant;
-    return house_get_player(h) == board->nowplayer ? Owned : Rented;
+    return house_get_player(h) == board->nowplayer ? OwnHouse : OtherHouse;
 }
 
-static constexpr int HouseCost = 500;
-static constexpr int UpgradeCost = 300;
-static constexpr int TicketCost = 200;
-
 bool game_can_buy_house(game* board) {
-    return player_get_cash(board->nowplayer) >= HouseCost &&
-           game_get_blocktype(board) == tile::SPACE && !current_house(board);
+    return player_get_cash(board->nowplayer) >= HousePrice &&
+           game_get_blocktype(board) == LandSpace && !current_house(board);
 }
 
 bool game_can_upgrade_house(game* board) {
     house* h = current_house(board);
     return h && house_get_player(h) == board->nowplayer &&
-           house_get_level(h) < MaxHouseLevel && player_get_cash(board->nowplayer) >= UpgradeCost;
+           house_get_level(h) < MaxHouseLevel && player_get_cash(board->nowplayer) >= UpgradePrice;
 }
 
 bool game_can_buy_lottery(game* board) {
-    return player_get_cash(board->nowplayer) >= TicketCost;
+    return player_get_cash(board->nowplayer) >= LotteryPrice;
 }
 
 void game_buy_house(game* board) {
     if (!game_can_buy_house(board)) return;
     player* p = board->nowplayer;
-    house* h = house_create(p, HouseCost, 1, player_get_x(p), player_get_y(p));
+    house* h = house_create(p, HousePrice, 1, player_get_x(p), player_get_y(p));
     if (!h) return;
     house_add(board->houses, h);
-    player_set_cash(p, player_get_cash(p) - HouseCost);
+    player_set_cash(p, player_get_cash(p) - HousePrice);
     player_set_count(p, player_get_count(p) + 1);
 }
 
@@ -245,7 +226,7 @@ void game_upgrade_house(game* board) {
     if (!game_can_upgrade_house(board)) return;
     house* h = current_house(board);
     house_set_level(h, house_get_level(h) + 1);
-    player_set_cash(board->nowplayer, player_get_cash(board->nowplayer) - UpgradeCost);
+    player_set_cash(board->nowplayer, player_get_cash(board->nowplayer) - UpgradePrice);
 }
 
 void game_buy_lottery(struct game *game) {
@@ -253,7 +234,7 @@ void game_buy_lottery(struct game *game) {
     const int cash = player_get_cash(player);
     if (!game_can_buy_lottery(game)) return;
     const int prize = dice_random(100) == 50 ? 10000 : 0;
-    player_set_cash(player, cash - TicketCost + prize);
+    player_set_cash(player, cash - LotteryPrice + prize);
 }
 
 void game_put_news(struct game *game,int newsRandom){

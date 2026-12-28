@@ -61,14 +61,16 @@ void app_run(app* app) {
                 else if (session.resume()) puts("Resumed.");
             }
         }
-        if (!MouseHit()) {
+        ExMessage msg;
+        if (!peekmessage(&msg, EX_MOUSE)) {
             Sleep(10);
             continue;
         }
-        const MOUSEMSG msg = GetMouseMsg();
-        if (msg.uMsg == WM_LBUTTONDOWN &&
+        if (msg.message == WM_LBUTTONDOWN &&
             window_isDiceButtonClicked(app->window, msg.x, msg.y)) {
             click_dice_event(app->controller);
+            // Discard clicks queued while showing a modal notice.
+            flushmessage(EX_MOUSE);
         }
     }
 }
