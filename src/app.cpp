@@ -1,76 +1,76 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <conio.h>
-#include <easyx.h>
-#include <windows.h>
-
+#include "app.h"
+#include "controller.h"
 #include "game.h"
 #include "session.h"
-#include "controller.h"
 #include "window.h"
-#include "app.h"
+#include <easyx.h>
+#include <new>
 
-struct app{
-	struct game *game;
-	struct controller *controller;
-	struct window *window;
+struct app {
+    game* board = nullptr;
+    controller* controls = nullptr;
+    window* view = nullptr;
 };
 
-struct app *app_create(){
-	struct app *app = (struct app *)malloc(sizeof(struct app));
-	if(app == NULL) return NULL;
-	
-	app->game = game_create();
-	app->window = window_create(1300,550);
-	app->controller = controller_create();
-	
-	if (!app->game || !app->controller || !app->window) {
-        app_destroy(app);
-        return NULL;
+static bool new_game(app* a) {
+    game* board = game_create();
+    if (!board) return false;
+    controller_set_game(a->controls, board);
+    window_set_game(a->view, board);
+    game_destroy(a->board);
+    a->board = board;
+    return true;
+}
+
+app* app_create() {
+    app* a = new (std::nothrow) app;
+    if (!a) return nullptr;
+    a->controls = controller_create();
+    a->view = window_create(1080, 520);
+    if (!a->controls || !a->view || !new_game(a)) {
+        app_destroy(a);
+        return nullptr;
     }
-    controller_set_game(app->controller , app->game);
-	controller_set_window(app->controller , app->window);
-	
-	window_set_controller(app->window , app->controller);
-	window_set_game(app->window , app->game);
-	
-	return app;
+    controller_set_window(a->controls, a->view);
+    window_set_controller(a->view, a->controls);
+    return a;
 }
 
-void app_destroy(app *app){
-	if(app == NULL) return ;
-	
-	game_destroy(app->game);
-	controller_destroy(app->controller);
-	window_destroy(app->window);
-	
-	free(app);
+void app_destroy(app* a) {
+    if (!a) return;
+    game_destroy(a->board);
+    controller_destroy(a->controls);
+    window_destroy(a->view);
+    delete a;
 }
 
-void app_run(app* app) {
-    GameSession& session = game_session(app->game);
-    window_show(app->window);
-    controller_start(app->controller);
-    puts("P: pause/resume in console. Esc: exit.");
-    while (session.phase() != GamePhase::Finished) {
-        if (_kbhit()) {
-            const int key = _getch();
-            if (key == 27) break;
-            if (key == 'p' || key == 'P') {
-                if (session.pause()) puts("Paused. Press P to resume.");
-                else if (session.resume()) puts("Resumed.");
-            }
-        }
-        ExMessage msg;
-        if (!peekmessage(&msg, EX_MOUSE)) {
-            Sleep(10);
+void app_run(app* a) {
+    window_show(a->view);
+    controller_start(a->controls);
+    for (;;) {
+        const ExMessage msg = getmessage(EX_MOUSE | EX_KEY);
+        const bool key = msg.message == WM_KEYDOWN && !msg.prevdown;
+        if (key && msg.vkcode == VK_ESCAPE) return;
+
+        const GamePhase phase = game_session(a->board).phase();
+        if (phase == GamePhase::Finished) {
+            if (key && msg.vkcode == VK_RETURN && new_game(a))
+                controller_start(a->controls);
             continue;
         }
-        if (msg.message == WM_LBUTTONDOWN &&
-            window_isDiceButtonClicked(app->window, msg.x, msg.y)) {
-            click_dice_event(app->controller);
-            // Discard clicks queued while showing a modal notice.
-            flushmessage(EX_MOUSE);
+        if (key && msg.vkcode == 'P') {
+            GameSession& session = game_session(a->board);
+            if (phase == GamePhase::Paused) session.resume();
+            else session.pause();
+            window_fresh(a->view);
+            continue;
+        }
+        if (phase != GamePhase::Playing) continue;
+        if ((key && msg.vkcode == VK_SPACE) ||
+            (msg.message == WM_LBUTTONDOWN && window_isDiceButtonClicked(a->view, msg.x, msg.y))) {
+            click_dice_event(a->controls);
+            // Don't replay input queued while a notice or a dialog was visible.
+            flushmessage(EX_MOUSE | EX_KEY);
         }
     }
 }
