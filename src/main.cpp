@@ -1,6 +1,7 @@
 #include "app.h"
+#include <windows.h>
 
-int main() {
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     struct app *app = app_create();
     if (!app) return 1;
     app_run(app);

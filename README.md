@@ -6,27 +6,20 @@ EasyX Monopoly 是一款用 C++11 编写的本地双人大富翁游戏，供学�
 
 ## 构建与运行
 
-准备 CMake 3.16 或更高版本和支持 C++11 的编译器。在项目根目录下执行命令，任选一个版本即可。
-
 ### Windows 图形版
 
-以下示例使用 Visual Studio。安装 [EasyX](https://easyx.cn/) 后，在 PowerShell 中执行以下命令。
+1. 安装 [CMake](https://cmake.org/download/) 3.16 或更高版本并加入 PATH。编译器可选 Visual Studio 的“使用 C++ 的桌面开发”组件，或带有 `g++`、`mingw32-make` 和 `windres` 的 MinGW-w64。
+2. 双击项目根目录的 **`play.cmd`**。首次构建会联网下载 [EasyX](https://easyx.cn/easyx)，完成后自动启动游戏。
 
-```powershell
-Expand-Archive -Path .\images.zip -DestinationPath .\images
-cmake -S . -B build-win -DBUILD_EASYX_CLIENT=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-win --target monopoly --config Release
-.\build-win\Release\monopoly.exe
-```
+之后可以直接双击 `build-win\Release\monopoly.exe`。图片已包含在程序里，无需解压 `images.zip`。修改源码后重新运行 `play.cmd` 即可。
 
-点击骰子掷骰，在弹窗中确认或取消。切换到控制台后，按 `P` 暂停或继续，按 `Esc` 退出。
+点击骰子或按空格掷骰，在弹窗中确认或取消。按 `P` 暂停或继续，按 `Esc` 退出。结算后按回车再来一局。
 
-- 若图片不显示，请从项目根目录启动游戏，并确认 `images/window/land.jpg` 存在。
-- 使用 MinGW 时，请安装与编译器架构和运行库匹配的 EasyX 库，配置时指定 `-G "MinGW Makefiles"`，启动路径为 `.\build-win\monopoly.exe`。
+如果自动下载失败，可将 [EasyX 26.10.25 安装包](https://easyx.cn/download/EasyX_26.10.25.exe) 保存为 `build-win\EasyX_26.10.25.7z`，再运行 `play.cmd`。无需运行安装包。
 
 ### 命令行版
 
-适用于 Windows、Linux 和 macOS，无需安装 EasyX 或解压图片。
+适用于 Windows、Linux 和 macOS。准备 CMake 3.16 或更高版本和支持 C++11 的编译器，在项目根目录执行以下命令，无需 EasyX。
 
 ```sh
 cmake -S . -B build -DBUILD_EASYX_CLIENT=OFF -DCMAKE_BUILD_TYPE=Release

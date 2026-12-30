@@ -1,499 +1,286 @@
-#include <map>
-#include <string>
-#include <new>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <graphics.h>
-#include <easyx.h>
-#include <windows.h>
-
-#include "game.h"
-#include "controller.h"
 #include "window.h"
+#include "game.h"
+#include "session.h"
+#include <easyx.h>
+#include <map>
+#include <new>
+#include <string>
+#include <utility>
 
-char prisontip[4][200] = {
-{""}, 
-		{"您因财务问题被要求在监狱中度过3天，以配合审计。希望您在这段时间里能有所反思。"},
-		{"行为不当，监狱反省3日。"},
-		{"为了您的安全，您需要在监狱中避一避工人的怒火，3天的时间或许能让他们冷静下来"}
+struct window {
+    controller* controls = nullptr;
+    game* board = nullptr;
+    HWND handle = nullptr;
+    std::map<std::wstring, IMAGE> images;
 };
 
-static void window_center(struct window *window);
+namespace {
+const COLORREF navy = RGB(21, 31, 54);
+const COLORREF panel = RGB(36, 50, 79);
+const COLORREF muted = RGB(182, 199, 223);
+const COLORREF gold = RGB(255, 206, 90);
+const COLORREF mint = RGB(97, 227, 201);
+const RECT diceButton = {820, 348, 1060, 450};
+const int tile = 60;
+const int margin = 20;
 
-static void window_show_map_area(struct window *window,int x,int y);
-	static void window_show_player_on_map_area(struct window *window, struct player *player,int dx,int dy);
-	static void window_show_nowplayer_on_map_area(struct window *window, struct player *player,int dx,int dy);
-	static void window_show_house_on_map_area(struct window *window, struct game *game,int dx,int dy);
-static void window_show_dice_area(struct window *window,int x,int y);
-static void window_show_playerinfo_area(struct window *window,int x,int y);
-
-static void window_show_winner(struct window *window, struct player *player, int x , int y);
-static void window_show_loser(struct window *window, struct player *player, int x, int y);
-
-struct window{
-	struct controller *controller;
-	struct game *game;
-	int width;
-	int height;
-	HWND hwd;
-    std::map<std::string, IMAGE> images;
-};
-
-// Each window owns the cached images until the graphics context is closed.
-static IMAGE& cached_image(struct window *window, const char *path) {
-    auto &images = window->images;
-    auto found = images.find(path);
-    if (found != images.end()) return found->second;
-    IMAGE &image = images[path];
-    loadimage(&image, path);
-    return image;
+std::wstring player_name(player* p) {
+    wchar_t name[50] = {};
+    MultiByteToWideChar(CP_UTF8, 0, player_get_name(p), -1, name, 50);
+    return name;
 }
 
-struct window *window_create(int width,int height){
-	struct window *window = new (std::nothrow) struct window;
-	if(window == NULL) return NULL;
-	
-	window->controller = NULL;
-	window->game = NULL;
-	window->height = height;
-	window->width = width;
-	window->hwd = initgraph(width , height , EX_SHOWCONSOLE);
-	
-	if (!window->hwd) { delete window; return NULL; }
-    return window;
+IMAGE& image(window* w, const std::wstring& id) {
+    auto it = w->images.find(id);
+    if (it != w->images.end()) return it->second;
+    IMAGE& img = w->images[id];
+    loadimage(&img, L"GAME_IMAGE", id.c_str());
+    return img;
 }
-void window_destroy(struct window *window){
-	if(window == NULL) return ;
-	
-	delete window;
+
+IMAGE& portrait(window* w, player* p, const wchar_t* pose) {
+    return image(w, L"player_" + std::to_wstring(player_get_number(p)) + L"_" + pose);
+}
+
+// The PNG sprites have transparent margins. Keep the tile visible underneath.
+void sprite(IMAGE& img, int x, int y, int width, int height) {
+    const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    AlphaBlend(GetImageHDC(), x, y, width, height, GetImageHDC(&img),
+               0, 0, img.getwidth(), img.getheight(), blend);
+}
+
+void label(int x, int y, const std::wstring& text, int height, COLORREF color,
+           int weight = FW_NORMAL, bool centered = false) {
+    settextstyle(-height, 0, L"Microsoft YaHei UI", 0, 0, weight, false, false, false,
+                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                 ANTIALIASED_QUALITY, DEFAULT_PITCH);
+    settextcolor(color);
+    if (centered) x -= textwidth(text.c_str()) / 2;
+    outtextxy(x, y, text.c_str());
+}
+
+void box(int left, int top, int right, int bottom, COLORREF color) {
+    setfillcolor(color);
+    solidroundrect(left, top, right, bottom, 22, 22);
+}
+
+void draw_tiles(window* w) {
+    auto* map = game_get_map(w->board);
+    int** cells = map_get_data(map);
+    IMAGE& tiles = image(w, L"window_land");
+    for (int row = 0; row < map_get_row(map); ++row) {
+        for (int col = 0; col < map_get_col(map); ++col) {
+            if (cells[row][col] == LandEmpty) continue;
+            putimage(margin + col * tile, margin + row * tile, tile, tile,
+                     &tiles, (cells[row][col] - 1) * tile, 0);
+        }
+    }
+    for (house* h = house_get_next(game_get_houses(w->board)); h; h = house_get_next(h)) {
+        const bool first = house_get_player(h) == game_get_player1(w->board);
+        IMAGE& buildings = image(w, first ? L"building_house01" : L"building_house02");
+        const int x = margin + house_get_x(h);
+        const int y = margin + house_get_y(h);
+        putimage(x, y, tile, tile, &buildings, (house_get_level(h) - 1) * tile, 40);
+        setfillcolor(navy);
+        solidrectangle(x, y, x + tile - 1, y + 16);
+        label(x + tile / 2, y, player_name(house_get_player(h)), 14,
+              first ? gold : mint, FW_BOLD, true);
+    }
+}
+
+void draw_tokens(window* w) {
+    player* first = game_get_player1(w->board);
+    player* second = game_get_player2(w->board);
+    const bool together = player_get_x(first) == player_get_x(second) &&
+                          player_get_y(first) == player_get_y(second);
+    for (player* p : {first, second}) {
+        const bool active = p == game_get_nowplayer(w->board);
+        const int offset = together ? (p == first ? 0 : 28) : 14;
+        sprite(portrait(w, p, active ? L"mini_01_on" : L"mini_01"),
+               margin + player_get_x(p) + offset, margin + player_get_y(p) + 26, 32, 32);
+    }
+}
+
+void draw_turn(window* w, bool paused) {
+    GameSession& session = game_session(w->board);
+    player* current = game_get_nowplayer(w->board);
+    const COLORREF accent = current == game_get_player1(w->board) ? gold : mint;
+    IMAGE& scene = image(w, L"background_bg_03");
+    SetStretchBltMode(GetImageHDC(), HALFTONE);
+    SetBrushOrgEx(GetImageHDC(), 0, 0, nullptr);
+    StretchBlt(GetImageHDC(), 80, 80, 660, 360, GetImageHDC(&scene),
+               0, 65, scene.getwidth(), 520, SRCCOPY);
+    box(108, 166, 388, 314, navy);
+    label(248, 181, L"第 " + std::to_wstring(session.turn_number()) + L" 回合",
+          19, muted, FW_NORMAL, true);
+    label(248, 208, paused ? L"游戏暂停" : player_name(current),
+          40, accent, FW_BOLD, true);
+    const wchar_t* hint = turn_state(w->board).phase == TurnPhase::AwaitRoll
+        ? L"点击骰子或按空格掷骰" : L"等待回合结算";
+    label(248, 269, paused ? L"按 P 继续游戏" : hint, 18, WHITE, FW_NORMAL, true);
+}
+
+void draw_score(window* w, player* p, int y, COLORREF accent) {
+    const bool active = p == game_get_nowplayer(w->board);
+    if (active) box(820, y, 1060, y + 150, accent);
+    box(822, y + 2, 1058, y + 148, panel);
+    sprite(portrait(w, p, L"mini_02"), 836, y + 12, 52, 52);
+    label(900, y + 22, player_name(p), 25, accent, FW_BOLD);
+    if (active) label(992, y + 28, L"当前", 16, accent);
+    label(839, y + 77, L"现金", 18, muted);
+    label(900, y + 70, std::to_wstring(player_get_cash(p)), 28, WHITE, FW_BOLD);
+    label(839, y + 111, L"点券  " + std::to_wstring(player_get_coin(p)), 17, muted);
+    label(957, y + 111, L"房屋  " + std::to_wstring(player_get_count(p)), 17, muted);
+}
+
+void draw_dice(window* w, bool paused) {
+    const int point = dice_get_point(game_get_dice(w->board));
+    const int x = diceButton.left;
+    const int y = diceButton.top;
+    box(x, y, diceButton.right, diceButton.bottom, paused ? panel : gold);
+    sprite(image(w, L"dice_point_" + std::to_wstring(point)), x + 10, y + 7, 88, 88);
+    label(x + 112, y + 33, paused ? L"已暂停" : L"掷骰子", 28,
+          paused ? muted : navy, FW_BOLD);
+    label(940, 471, paused ? L"P  继续      Esc  退出" : L"P  暂停      Esc  退出",
+          17, muted, FW_NORMAL, true);
+}
+
+void event_image(window* w, const wchar_t* prefix, int number) {
+    IMAGE& img = image(w, prefix + std::to_wstring(number));
+    putimage(410 - img.getwidth() / 2, 260 - img.getheight() / 2, &img);
+    Sleep(1000);
+}
+
+bool dialog(window* w, const std::wstring& text, UINT buttons = MB_OK) {
+    const auto title = player_name(game_get_nowplayer(w->board));
+    return MessageBoxW(w->handle, text.c_str(), title.c_str(), buttons) == IDOK;
+}
+} // namespace
+
+window* window_create(int width, int height) {
+    window* w = new (std::nothrow) window;
+    if (!w) return nullptr;
+    w->handle = initgraph(width, height);
+    if (!w->handle) {
+        delete w;
+        return nullptr;
+    }
+    SetWindowTextW(w->handle, L"EasyX Monopoly  ·  双人大富翁");
+    setbkcolor(navy);
+    setbkmode(TRANSPARENT);
+    return w;
+}
+
+void window_destroy(window* w) {
+    if (!w) return;
+    delete w;
     closegraph();
 }
 
-struct controller *window_get_controller(struct window *window){
-	return window->controller;
+controller* window_get_controller(window* w) { return w->controls; }
+game* window_get_game(window* w) { return w->board; }
+void window_set_controller(window* w, controller* c) { w->controls = c; }
+void window_set_game(window* w, game* g) { w->board = g; }
+
+void window_show(window* w) {
+    RECT bounds;
+    GetWindowRect(w->handle, &bounds);
+    const int x = (GetSystemMetrics(SM_CXSCREEN) - (bounds.right - bounds.left)) / 2;
+    const int y = (GetSystemMetrics(SM_CYSCREEN) - (bounds.bottom - bounds.top)) / 2;
+    SetWindowPos(w->handle, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 }
 
-struct game *window_get_game(struct window *window){
-	return window->game;
+void window_fresh(window* w) {
+    const bool paused = game_session(w->board).phase() == GamePhase::Paused;
+    BeginBatchDraw();
+    cleardevice();
+    draw_tiles(w);
+    draw_turn(w, paused);
+    draw_tokens(w);
+    draw_score(w, game_get_player1(w->board), 20, gold);
+    draw_score(w, game_get_player2(w->board), 184, mint);
+    draw_dice(w, paused);
+    EndBatchDraw();
 }
 
-void window_set_controller(struct window *window,struct controller *controller){
-	window->controller = controller;
-	return ;
-}
-void window_set_game(struct window *window,struct game *game){
-	window->game = game;
-	return ;
+bool window_isDiceButtonClicked(window*, int x, int y) {
+    return PtInRect(&diceButton, POINT{x, y}) != 0;
 }
 
-static void window_center(struct window *window){
+void window_show_news(window* w, int n) { event_image(w, L"event_news_", n); }
+void window_show_park(window* w, int n) { event_image(w, L"event_park_", n); }
+void window_show_hospital(window* w, int n) { event_image(w, L"event_hospital_", n); }
 
-	HWND hwnd = GetHWnd(); 
-	int screenWidth = GetSystemMetrics(SM_CXSCREEN);
-	int screenHeight = GetSystemMetrics(SM_CYSCREEN);
-	int width = window->width;
-	int height = window->height;
-	int x = (screenWidth - width) / 2;
-	int y = (screenHeight - height) / 2;
-	MoveWindow(hwnd , x, y, width, height, TRUE);
-} 
-void window_show(struct window *window){
-	struct game *game = NULL;
-	game = window->game;
-	
-	window_center(window);
-	window_show_map_area(window , 20 , 20);
-		window_show_player_on_map_area(window, game_get_player1(game) , 20, 20);
-		window_show_player_on_map_area(window, game_get_player2(game) , 20, 20);
-		window_show_nowplayer_on_map_area(window, game_get_nowplayer(game) , 20, 20);
-	window_show_dice_area(window, 730 + 100 , 320);
-	window_show_playerinfo_area(window , 830 , 20);
-	return ;
+void window_show_bank(window* w) {
+    dialog(w, L"银行发放了 1000 现金。");
 }
 
-void window_fresh(struct window *window){
-	struct game *game = NULL;
-	game = window->game;
-	
-	window_show_map_area(window , 20 , 20);
-		window_show_house_on_map_area(window, game , 20, 20);
-		window_show_player_on_map_area(window, game_get_player1(game) , 20, 20);
-		window_show_player_on_map_area(window, game_get_player2(game) , 20, 20);
-		window_show_nowplayer_on_map_area(window, game_get_nowplayer(game) , 20, 20);
-	
-	window_show_dice_area(window, 730 + 100 , 320);
-	window_show_playerinfo_area(window , 830 , 20);
-	return ;
+void window_show_prison(window* w, int n) {
+    static const wchar_t* tips[] = {
+        L"因扰乱治安，入狱 3 天。请遵守游戏规则！",
+        L"因违反规定，入狱反省 3 天。",
+        L"为了你的安全，先在监狱里躲 3 天，等大家冷静下来。"
+    };
+    if (n >= 1 && n <= 3) dialog(w, tips[n - 1]);
 }
 
-void window_show_map_area(struct window *window,int x,int y){
-	struct game *game = window_get_game(window);
-	struct map *map = game_get_map(game);
-	int **data = map_get_data(map);
-	
-	IMAGE &img = cached_image(window, "./images/window/land.jpg");
-	
-	for(int i = 0;i < map_get_row(map);i++){
-		for(int j = 0;j < map_get_col(map);j++){
-			if(data[i][j] != 0){
-				int srcX = (data[i][j] - 1)*60;
-				int srcY = 0;
-							
-				int srcWidth = img.getwidth() / 11;  
-				int srcHeight = img.getheight();
-							
-				//定义要绘画在的图片区域
-				int destX = x + j*srcWidth;
-				int destY = y + i*srcHeight;
-							
-				int destWidth = srcWidth;
-				int destHeight = srcHeight;
-				putimage(destX, destY,destWidth,destHeight,&img,srcX,srcY);
-			}
-		}
-	}
-	
-	return ;
+void window_show_hospitalday(window* w, int days) {
+    dialog(w, L"本回合休息。还需住院 " + std::to_wstring(days) + L" 天。");
 }
 
-static void window_show_player_on_map_area(struct window *window, struct player *player,int dx,int dy){
-	int number = player_get_number(player);
-	char path[50] = "./images/player/";
-	int len = strlen(path);
-	
-	number += 48;
-	path[len] = number;
-	path[len + 1] = '\0';
-	strcat(path,"/mini_01.png");
-	
-	IMAGE &img = cached_image(window, path);
-	putimage(player_get_x(player) + dx + 25, player_get_y(player) + dy + 25, &img);
+void window_show_prisonday(window* w, int days) {
+    dialog(w, L"本回合休息。还需服刑 " + std::to_wstring(days) + L" 天。");
 }
 
-static void window_show_nowplayer_on_map_area(struct window *window, struct player *player,int dx,int dy){
-	int number = player_get_number(player);
-	char path[50] = "./images/player/";
-	int len = strlen(path);
-	
-	number += 48;
-	path[len] = number;
-	path[len + 1] = '\0';
-	strcat(path,"/mini_01_on.png");
-	
-	IMAGE &img = cached_image(window, path);
-	putimage(player_get_x(player) + dx + 25, player_get_y(player) + dy + 25, &img);
-}
-
-static void window_show_house_on_map_area(struct window *window, struct game *game,int dx,int dy){
-	
-	IMAGE &img1 = cached_image(window, "./images/building/house01.png");
-	IMAGE &img2 = cached_image(window, "./images/building/house02.png");
-	
-	struct house  *houses = game_get_houses(game);
-	struct player *player1 = game_get_player1(game);
-	struct house *p = house_get_next(houses);
-	
-	while(p != NULL){
-		int level = house_get_level(p);
-		
-		int dstX = house_get_x(p) + dx;
-		int dstY = house_get_y(p) + dy;
-		
-		int dstWidth = 60; 
-		int dstHeight = 60;  
-		
-		int srcX = 60 * (level - 1);
-		int srcY = 40;
-		
-		if(house_get_player(p) == player1){
-			putimage(dstX, dstY, dstWidth, dstHeight, &img1, srcX, srcY);
-			outtextxy(dstX + 15 , dstY , player_get_name(player1)); 
-		} else {
-			putimage(dstX, dstY, dstWidth, dstHeight, &img2, srcX, srcY);
-			outtextxy(dstX + 15 , dstY, player_get_name(house_get_player(p)));
-		}
-		
-		p = house_get_next(p);
-	}
-	
-	return ;
-}
-
-static void window_show_dice_area(struct window *window,int x,int y){
-	struct game *game = window->game;
-	struct dice *dice = game_get_dice(game);
-	int point = dice_get_point(dice);
-	int len = 0;
-	
-	clearrectangle(x , y, x + 180 , y + 120);
-	
-	char path[50] = "images/dice/point/";
-	point += 48;
-	len = strlen(path);
-	path[len + 1] = '\0';
-	
-	path[len] = point;
-	strcat(path,".png");
-	
-
-	IMAGE &img = cached_image(window, path);
-	putimage(x, y,&img);
-	
-	outtextxy(x + 120, y + 20, player_get_name(game_get_nowplayer(game)));
-	outtextxy(x + 120 , y + 20 + 20,"点击");
-	outtextxy(x + 120 , y + 40 + 20,"投掷");
-	
-	rectangle(x , y, x + 180 , y + 120);
-	return ;
-}
-
-static void window_show_playerinfo_area(struct window *window,int x,int y){
-	struct game *game = window->game;
-	struct player *player1 = game_get_player1(game);
-	struct player *player2 = game_get_player2(game);
-	
-	clearrectangle(x , y , x + 180 , y + 210);
-	int number = player_get_number(player1);
-	char path[50] = "./images/player/";
-	int len = strlen(path);
-	char text[200];
-	
-	number += 48;
-	path[len] = number;
-	path[len + 1] = '\0';
-	strcat(path,"/mini_02.png");
-	
-	IMAGE &img1 = cached_image(window, path);
-	putimage(x + 10, y + 10 , &img1);
-	
-	sprintf(text,"姓名: %s",player_get_name(player1));
-	outtextxy(x + 10 , y + 20 + img1.getheight() , text);
-	
-	sprintf(text,"现金: %d",player_get_cash(player1));
-	outtextxy(x + 10 , y + 50 + img1.getheight() , text);
-	
-	sprintf(text,"点券: %d",player_get_coin(player1));
-	outtextxy(x + 10 , y + 80 + img1.getheight() , text);
-	
-	sprintf(text,"房屋: %d",player_get_count(player1));
-	outtextxy(x + 10 , y + 110 + img1.getheight() , text);
-	
-	memset(path , 0 , sizeof(path));
-	strcpy(path , "./images/player/");
-	
-	number = player_get_number(player2);
-	len = strlen(path);
-		
-	number += 48;
-	path[len] = number;
-	path[len + 1] = '\0';
-	strcat(path,"/mini_02.png");
-	
-	IMAGE &img2 = cached_image(window, path);
-	putimage(x + 30 + img1.getwidth(), y + 10 , &img2);
-	
-	sprintf(text,"姓名: %s",player_get_name(player2));
-	outtextxy(x + 30 + img1.getwidth(), y + 20 + img1.getheight() , text);
-	
-	sprintf(text,"现金: %d",player_get_cash(player2));
-	outtextxy(x + 30 + img1.getwidth(), y + 50 + img1.getheight() , text);
-	
-	sprintf(text,"点券: %d",player_get_coin(player2));
-	outtextxy(x + 30 + img1.getwidth(), y + 80 + img1.getheight() , text);
-	
-	sprintf(text,"房屋: %d",player_get_count(player2));
-	outtextxy(x + 30 + img1.getwidth(), y + 110 + img1.getheight() , text);
-	
-	rectangle(x , y , x + 180 , y + 210);
-	return ;
-}
-
-bool window_isDiceButtonClicked(struct window *window,int x,int y){
-	if(x >= 830 && x <= 830 + 180 && y >= 320 && y <= 320 + 120) //骰子区域的矩形
-	return true;
-	
-	return false;
-}
-
-void window_show_news(struct window *window,int newsRandom){
-	char path[100];
-    snprintf(path, sizeof(path), "./images/event/news/%d.jpg", newsRandom);
-
-	IMAGE &img = cached_image(window, path);
-    putimage(1030, 20, &img);
-
-	
-	Sleep(1000);
-	clearrectangle(1030 , 20 , 1030 + img.getwidth() , 20 + img.getheight());
-}
-
-void window_show_park(struct window *window,int parkRandom){
-	char path[100];
-    snprintf(path, sizeof(path), "./images/event/park/%d.jpg", parkRandom);
-
-	IMAGE &img = cached_image(window, path);
-    putimage(1030, 20, &img);
-	
-	Sleep(1000);
-	clearrectangle(1030,20,1030 + img.getwidth(),20 + img.getheight());	
-	return ;
-}
-
-void window_show_bank(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	MessageBox(window->hwd,"银行发放1000现金，请继续加油！",player_get_name(player),MB_OKCANCEL);
-	return ; 
-}
-
-void window_show_hospital(struct window *window, int hospitalRandom) {
-    char path[100];
-    snprintf(path, sizeof(path), "./images/event/hospital/%d.jpg", hospitalRandom);
-
-	IMAGE &img = cached_image(window, path);
-    putimage(1030, 20, &img);
-    
-	Sleep(1000);
-    clearrectangle(1030, 20, 1030 + img.getwidth(), 20 + img.getheight());
-}
-
-
-void window_show_prison(struct window *window,int prisonRandom){
-	struct game *game = NULL;
-	struct player *player = NULL;
-	
-	game = window->game;
-	player = game_get_nowplayer(game);
-	
-	MessageBox(window->hwd, prisontip[prisonRandom] , player_get_name(player), MB_OKCANCEL);
-}
-
-void window_show_hospitalday(struct window *window, int days){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	char text[200];
-	sprintf(text , "还需要在医院待上%d天呢",days);
-	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
-}
-
-void window_show_prisonday(struct window *window, int days){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	char text[200];
-	sprintf(text , "还需要在监狱待上%d天呢",days);
-	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
-}
-
-void window_show_point(struct window *window,int state){
-	char text[200];
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
+void window_show_point(window* w, int state) {
     const int points[] = {0, 10, 30, 50};
-    if (state < 1 || state > 3) return;
-    snprintf(text, sizeof(text), "恭喜获得%d点券!", points[state]);
-	MessageBox(window->hwd,text ,player_get_name(player), MB_OK);
+    if (state >= 1 && state <= 3)
+        dialog(w, L"获得 " + std::to_wstring(points[state]) + L" 点券！");
 }
 
-bool window_show_isUpgradeHouseMessage(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	int ok = MessageBox(window->hwd,"可以花费300现金升级房屋",player_get_name(player), MB_OKCANCEL);
-	
-	if(ok == IDOK) return true;
-	return false;
+bool window_show_isUpgradeHouseMessage(window* w) {
+    return dialog(w, L"花费 " + std::to_wstring(UpgradePrice) + L" 现金升级房屋？", MB_OKCANCEL);
 }
 
-bool window_show_isBuyHouseMessage(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	int ok = MessageBox(window->hwd,"可以花费500现金购买房屋",player_get_name(player),MB_OKCANCEL);
-	
-	if(ok == IDOK) return true;
-	return false;
+bool window_show_isBuyHouseMessage(window* w) {
+    return dialog(w, L"花费 " + std::to_wstring(HousePrice) + L" 现金购买房屋？", MB_OKCANCEL);
 }
 
-bool window_show_isBuyLotteryMessage(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	int ok = MessageBox(window->hwd,"可以花费200现金购买一张彩票",player_get_name(player),MB_OKCANCEL);
-	
-	if(ok == IDOK) return true;
-	return false;
+bool window_show_isBuyLotteryMessage(window* w) {
+    return dialog(w, L"花费 " + std::to_wstring(LotteryPrice) + L" 现金购买一张彩票？", MB_OKCANCEL);
 }
 
-
-bool window_show_isBuyCardMessage(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	int ok = MessageBox(window->hwd , "可以花费50点券抽取一张卡片",player_get_name(player),MB_OKCANCEL);
-	if(ok == IDOK) return true;
-	
-	return false;
-} 
-
-bool window_show_isUseCardMessage(struct window *window){
-	struct game *game = window->game;
-	struct player *player = game_get_nowplayer(game);
-	
-	char text[200];
-	struct card *card = player_get_card(player);
-	sprintf(text , "是否使用%s,卡片效果为%s",card_get_name(card),card_get_instruction(card));
-	
-	int ok = MessageBox(window->hwd , text , player_get_name(player),MB_OKCANCEL);
-	if(ok == IDOK) return true;
-	
-	return false;
+bool window_show_isBuyCardMessage(window* w) {
+    return dialog(w, L"花费 50 点券抽取一张卡片？", MB_OKCANCEL);
 }
 
-void window_show_over(struct window *window){
-	struct game *game = window->game;
-	struct player *player1 = game_get_player1(game);
-	struct player *player2 = game_get_player2(game);
-	
-	clearrectangle(0 , 0 , window->width , window->height);
-	
-	if(player_get_cash(player1) < 0){
-		window_show_winner(window, player2, 200 , 20);
-		window_show_loser(window, player1, 800 , 20);
-	} else {
-		window_show_winner(window, player1, 200 , 20);
-		window_show_loser(window, player2, 800 , 20);
-	}
-	
-	getchar();
+bool window_show_isUseCardMessage(window* w) {
+    card* held = player_get_card(game_get_nowplayer(w->board));
+    if (!held) return false;
+    switch (card_get_number(held)) {
+    case ExchangeCard: return dialog(w, L"使用换位卡，与对手交换位置？", MB_OKCANCEL);
+    case RobCard: return dialog(w, L"使用抢夺卡，取得对手的全部房屋？", MB_OKCANCEL);
+    case AverageCard: return dialog(w, L"使用均富卡，平分双方的现金？", MB_OKCANCEL);
+    case UpgradeCard: return dialog(w, L"使用升级卡，升级自己的全部房屋？", MB_OKCANCEL);
+    default: return false;
+    }
 }
 
-static void window_show_winner(struct window *window, struct player *player, int x , int y){
-	
-	char path[100];
-    snprintf(path, sizeof(path), "./images/player/%d/smile.png", player_get_number(player));
+void window_show_over(window* w) {
+    player* winner = game_get_player1(w->board);
+    player* loser = game_get_player2(w->board);
+    if (player_get_cash(winner) < 0) std::swap(winner, loser);
 
-	IMAGE &img = cached_image(window, path);
-	IMAGE &win = cached_image(window, "./images/effect/win_/13.png");
-	
-	putimage(x , y ,&win);
-	putimage(x , y + win.getheight() , &img);
+    BeginBatchDraw();
+    cleardevice();
+    IMAGE& win = image(w, L"effect_win_13");
+    IMAGE& lose = image(w, L"effect_lose_12");
+    sprite(win, 300 - win.getwidth() / 2, 12, win.getwidth(), win.getheight());
+    sprite(lose, 780 - lose.getwidth() / 2, 12, lose.getwidth(), lose.getheight());
+    sprite(portrait(w, winner, L"smile"), 236, 270, 128, 128);
+    sprite(portrait(w, loser, L"sad"), 716, 270, 128, 128);
+    label(300, 404, player_name(winner) + L" 获胜", 28, gold, FW_BOLD, true);
+    label(780, 404, player_name(loser) + L" 破产", 28, muted, FW_BOLD, true);
+    label(540, 464, L"Enter  再来一局        Esc  退出", 20, WHITE, FW_BOLD, true);
+    EndBatchDraw();
 }
-
-static void window_show_loser(struct window *window, struct player *player, int x,int y){
-	
-	char path[100];
-    snprintf(path, sizeof(path), "./images/player/%d/sad.png", player_get_number(player));
-
-	IMAGE &loser = cached_image(window, "./images/effect/lose_/12.png");
-	IMAGE &img = cached_image(window, path);
-	
-	putimage(x , y ,&loser);
-	putimage(x , y + loser.getheight() , &img);
-}
-
-
-
-
