@@ -24,9 +24,9 @@ const RECT diceButton = {820, 348, 1060, 450};
 const int tile = 60;
 const int margin = 20;
 
-std::wstring player_name(player* p) {
+std::wstring player_name(const player* p) {
     wchar_t name[50] = {};
-    MultiByteToWideChar(CP_UTF8, 0, player_get_name(p), -1, name, 50);
+    MultiByteToWideChar(CP_UTF8, 0, p->name(), -1, name, 50);
     return name;
 }
 
@@ -38,8 +38,8 @@ IMAGE& image(window* w, const std::wstring& id) {
     return img;
 }
 
-IMAGE& portrait(window* w, player* p, const wchar_t* pose) {
-    return image(w, L"player_" + std::to_wstring(player_get_number(p)) + L"_" + pose);
+IMAGE& portrait(window* w, const player* p, const wchar_t* pose) {
+    return image(w, L"player_" + std::to_wstring(p->avatar()) + L"_" + pose);
 }
 
 // The PNG sprites have transparent margins. Keep the tile visible underneath.
@@ -65,25 +65,21 @@ void box(int left, int top, int right, int bottom, COLORREF color) {
 }
 
 void draw_tiles(window* w) {
-    auto* map = game_get_map(w->board);
-    int** cells = map_get_data(map);
     IMAGE& tiles = image(w, L"window_land");
-    for (int row = 0; row < map_get_row(map); ++row) {
-        for (int col = 0; col < map_get_col(map); ++col) {
-            if (cells[row][col] == LandEmpty) continue;
-            putimage(margin + col * tile, margin + row * tile, tile, tile,
-                     &tiles, (cells[row][col] - 1) * tile, 0);
-        }
-    }
-    for (house* h = house_get_next(game_get_houses(w->board)); h; h = house_get_next(h)) {
-        const bool first = house_get_player(h) == game_get_player1(w->board);
+    const Properties& houses = game_get_houses(w->board);
+    for (int index = 0; index < BoardSize; ++index) {
+        const Cell cell = map_cell(index);
+        const int x = margin + cell.column * tile;
+        const int y = margin + cell.row * tile;
+        putimage(x, y, tile, tile, &tiles, (map_land(index) - 1) * tile, 0);
+        const house* h = houses.at(index);
+        if (!h) continue;
+        const bool first = h->owner == PlayerId::First;
         IMAGE& buildings = image(w, first ? L"building_house01" : L"building_house02");
-        const int x = margin + house_get_x(h);
-        const int y = margin + house_get_y(h);
-        putimage(x, y, tile, tile, &buildings, (house_get_level(h) - 1) * tile, 40);
+        putimage(x, y, tile, tile, &buildings, (h->level - 1) * tile, 40);
         setfillcolor(navy);
         solidrectangle(x, y, x + tile - 1, y + 16);
-        label(x + tile / 2, y, player_name(house_get_player(h)), 14,
+        label(x + tile / 2, y, player_name(game_get_player(w->board, h->owner)), 14,
               first ? gold : mint, FW_BOLD, true);
     }
 }
@@ -91,13 +87,13 @@ void draw_tiles(window* w) {
 void draw_tokens(window* w) {
     player* first = game_get_player1(w->board);
     player* second = game_get_player2(w->board);
-    const bool together = player_get_x(first) == player_get_x(second) &&
-                          player_get_y(first) == player_get_y(second);
+    const bool together = first->position() == second->position();
     for (player* p : {first, second}) {
         const bool active = p == game_get_nowplayer(w->board);
+        const Cell cell = map_cell(p->position());
         const int offset = together ? (p == first ? 0 : 28) : 14;
         sprite(portrait(w, p, active ? L"mini_01_on" : L"mini_01"),
-               margin + player_get_x(p) + offset, margin + player_get_y(p) + 26, 32, 32);
+               margin + cell.column * tile + offset, margin + cell.row * tile + 26, 32, 32);
     }
 }
 
@@ -120,7 +116,7 @@ void draw_turn(window* w, bool paused) {
     label(248, 269, paused ? L"按 P 继续游戏" : hint, 18, WHITE, FW_NORMAL, true);
 }
 
-void draw_score(window* w, player* p, int y, COLORREF accent) {
+void draw_score(window* w, const player* p, int y, COLORREF accent) {
     const bool active = p == game_get_nowplayer(w->board);
     if (active) box(820, y, 1060, y + 150, accent);
     box(822, y + 2, 1058, y + 148, panel);
@@ -128,13 +124,13 @@ void draw_score(window* w, player* p, int y, COLORREF accent) {
     label(900, y + 22, player_name(p), 25, accent, FW_BOLD);
     if (active) label(992, y + 28, L"当前", 16, accent);
     label(839, y + 77, L"现金", 18, muted);
-    label(900, y + 70, std::to_wstring(player_get_cash(p)), 28, WHITE, FW_BOLD);
-    label(839, y + 111, L"点券  " + std::to_wstring(player_get_coin(p)), 17, muted);
-    label(957, y + 111, L"房屋  " + std::to_wstring(player_get_count(p)), 17, muted);
+    label(900, y + 70, std::to_wstring(p->cash), 28, WHITE, FW_BOLD);
+    label(839, y + 111, L"点券  " + std::to_wstring(p->points), 17, muted);
+    label(957, y + 111, L"房屋  " + std::to_wstring(game_get_houses(w->board).count(p->id)), 17, muted);
 }
 
 void draw_dice(window* w, bool paused) {
-    const int point = dice_get_point(game_get_dice(w->board));
+    const int point = game_get_dice(w->board).point();
     const int x = diceButton.left;
     const int y = diceButton.top;
     box(x, y, diceButton.right, diceButton.bottom, paused ? panel : gold);
@@ -251,13 +247,11 @@ bool window_show_isBuyLotteryMessage(window* w) {
 }
 
 bool window_show_isBuyCardMessage(window* w) {
-    return dialog(w, L"花费 50 点券抽取一张卡片？", MB_OKCANCEL);
+    return dialog(w, L"花费 " + std::to_wstring(CardPrice) + L" 点券抽取一张卡片？", MB_OKCANCEL);
 }
 
 bool window_show_isUseCardMessage(window* w) {
-    card* held = player_get_card(game_get_nowplayer(w->board));
-    if (!held) return false;
-    switch (card_get_number(held)) {
+    switch (game_get_nowplayer(w->board)->card) {
     case ExchangeCard: return dialog(w, L"使用换位卡，与对手交换位置？", MB_OKCANCEL);
     case RobCard: return dialog(w, L"使用抢夺卡，取得对手的全部房屋？", MB_OKCANCEL);
     case AverageCard: return dialog(w, L"使用均富卡，平分双方的现金？", MB_OKCANCEL);
@@ -269,7 +263,7 @@ bool window_show_isUseCardMessage(window* w) {
 void window_show_over(window* w) {
     player* winner = game_get_player1(w->board);
     player* loser = game_get_player2(w->board);
-    if (player_get_cash(winner) < 0) std::swap(winner, loser);
+    if (winner->cash < 0) std::swap(winner, loser);
 
     BeginBatchDraw();
     cleardevice();

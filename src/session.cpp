@@ -4,27 +4,29 @@ GameSession& game_session(game* board) {
     return board->session;
 }
 
+unsigned GameSession::turn_number() const { return board_.state.turn_number; }
+
 GamePhase GameSession::phase() const {
-    return board_.turn.phase == TurnPhase::GameOver ? GamePhase::Finished : phase_;
+    return board_.state.turn.phase == TurnPhase::GameOver ? GamePhase::Finished : board_.state.phase;
 }
 
 bool GameSession::start() {
     if (phase() != GamePhase::Ready) return false;
-    phase_ = GamePhase::Playing;
+    board_.state.phase = GamePhase::Playing;
     begin_turn(&board_);
     return true;
 }
 
 bool GameSession::pause() {
     if (phase() != GamePhase::Playing) return false;
-    phase_ = GamePhase::Paused;
-    ++board_.turn.revision;
+    board_.state.phase = GamePhase::Paused;
+    ++board_.state.turn.revision;
     return true;
 }
 
 bool GameSession::resume() {
     if (phase() != GamePhase::Paused) return false;
-    phase_ = GamePhase::Playing;
-    ++board_.turn.revision;
+    board_.state.phase = GamePhase::Playing;
+    ++board_.state.turn.revision;
     return true;
 }

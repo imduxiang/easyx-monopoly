@@ -9,9 +9,9 @@
 
 // No controller, window or mocked UI is linked into this executable.
 struct Match {
-    game *g = game_create();
+    GamePtr storage = game_create();
+    game* g = storage.get();
     Match() { CHECK(g); }
-    ~Match() { game_destroy(g); }
     Match(const Match &) = delete;
     Match &operator=(const Match &) = delete;
 
@@ -24,11 +24,10 @@ struct Match {
 
     // Choose the starting tile using the same first roll on every STL.
     void land(int target, unsigned seed = 42) {
-        dice_seed(seed);
-        const int n = (target + 38 - dice_random(6)) % 38;
-        player_set_x(current(), 60 * (n <= 12 ? n : n <= 19 ? 12 : n <= 31 ? 31-n : 0));
-        player_set_y(current(), 60 * (n <= 12 ? 0 : n <= 19 ? n-12 : n <= 31 ? 7 : 38-n));
-        dice_seed(seed);
+        game_get_dice(g).seed(seed);
+        const int n = (target + BoardSize - game_get_dice(g).random(6)) % BoardSize;
+        CHECK(current()->place(n));
+        game_get_dice(g).seed(seed);
         CHECK(submit(TurnAction::Roll));
         CHECK(state().phase == TurnPhase::ResolveLanding);
         const auto revision = state().revision;
@@ -52,39 +51,39 @@ static void validate_commands() {
     CHECK(!m.advance() && !m.submit(TurnAction::Roll));
     CHECK(!turn_submit(m.g, b, prompt, TurnAction::Accept));
     CHECK(!turn_submit(m.g, a, prompt - 1, TurnAction::Accept));
-    CHECK(m.state().revision == prompt && player_get_cash(a) == 10000);
+    CHECK(m.state().revision == prompt && a->cash == 10000);
     CHECK(m.submit(TurnAction::Accept));
     CHECK(!turn_submit(m.g, a, prompt, TurnAction::Accept));
     CHECK(m.state().phase == TurnPhase::EndTurn && m.current() == a);
-    CHECK(player_get_cash(a) == 9500 && player_get_count(a) == 1);
+    CHECK(a->cash == 9500 && game_get_houses(m.g).count(a->id) == 1);
     CHECK(m.advance() && m.current() == b);
     CHECK(!m.advance() && m.state().phase == TurnPhase::AwaitRoll);
 
     m.land(9);
     CHECK(m.submit(TurnAction::Decline) && m.advance());
-    CHECK(player_get_count(b) == 0 && player_get_cash(b) == 10000);
+    CHECK(game_get_houses(m.g).count(b->id) == 0 && b->cash == 10000);
     m.land(8);
     CHECK(m.current() == a && m.state().phase == TurnPhase::UpgradeHouse);
     CHECK(!turn_submit(m.g, a, prompt, TurnAction::Accept));
     CHECK(m.submit(TurnAction::Accept));
-    CHECK(player_get_cash(a) == 9200);
-    CHECK(house_get_level(house_get_next(game_get_houses(m.g))) == 2);
+    CHECK(a->cash == 9200);
+    CHECK(game_get_houses(m.g).at(8) && game_get_houses(m.g).at(8)->level == 2);
 }
 
 static void unavailable_prompts() {
     Match m;
-    player_set_cash(m.current(), 499);
+    m.current()->cash = 499;
     m.land(8);
     CHECK(m.state().phase == TurnPhase::EndTurn && m.advance());
-    player_set_coin(m.current(), 49);
+    m.current()->points = 49;
     m.land(17);
     CHECK(m.state().phase == TurnPhase::EndTurn && m.advance());
     m.land(6);
     CHECK(m.state().phase == TurnPhase::BuyLottery);
-    CHECK(m.submit(TurnAction::Decline) && player_get_cash(m.current()) == 499);
+    CHECK(m.submit(TurnAction::Decline) && m.current()->cash == 499);
 
     Match capped;
-    player_set_x(capped.current(), 8 * 60);
+    CHECK(capped.current()->place(8));
     game_buy_house(capped.g);
     for (int i = 1; i < MaxHouseLevel; ++i) game_upgrade_house(capped.g);
     capped.land(8);
@@ -101,32 +100,32 @@ static void skip_and_use_card(bool prison) {
     m.land(17);
     CHECK(m.state().phase == TurnPhase::BuyCard);
     CHECK(m.submit(TurnAction::Accept) && m.advance());
-    CHECK(m.current() == a && player_get_card(b));
+    CHECK(m.current() == a && b->card);
 
-    const int x = player_get_x(a), y = player_get_y(a);
+    const int position = a->position();
     for (int day = 3; day > 0; --day) {
         CHECK(m.submit(TurnAction::Roll));
         CHECK(m.state().phase == TurnPhase::EndTurn);
         CHECK(m.state().notice == (prison ? TurnNotice::SkipPrison : TurnNotice::SkipHospital));
-        CHECK(player_get_x(a) == x && player_get_y(a) == y);
+        CHECK(a->position() == position);
         CHECK(m.advance());
-        CHECK((prison ? player_get_prison(a) : player_get_hospital(a)) == day - 1);
+        CHECK((prison ? a->prison_days : a->hospital_days) == day - 1);
         CHECK(m.current() == b && m.state().phase == TurnPhase::UseCard);
         CHECK(!m.submit(TurnAction::Roll) && !m.advance());
         CHECK(m.submit(day == 1 ? TurnAction::Accept : TurnAction::Decline));
-        CHECK((player_get_card(b) != nullptr) == (day != 1));
+        CHECK((b->card != NoCard) == (day != 1));
         CHECK(m.state().phase == TurnPhase::AwaitRoll && m.current() == b);
         m.land(13);
         CHECK(m.advance() && m.current() == a);
     }
     m.land(15);
-    CHECK(player_get_coin(a) == 110);
+    CHECK(a->points == 110);
 }
 
 static void bankruptcy_notice() {
     for (unsigned seed = 0; seed < 100; ++seed) {
         Match m;
-        player_set_cash(m.current(), 0);
+        m.current()->cash = 0;
         m.land(10, seed);
         CHECK(m.state().notice == TurnNotice::News);
         CHECK(m.state().variant >= 1 && m.state().variant <= 15);

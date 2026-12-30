@@ -14,15 +14,12 @@ public:
     bool start();
     bool pause();
     bool resume();
-    unsigned turn_number() const { return number_; }
+    unsigned turn_number() const;
 
 private:
     friend struct game;
-    friend bool turn_advance(game*, unsigned long long);
     explicit GameSession(game& board) : board_(board) {}
     game& board_;
-    GamePhase phase_ = GamePhase::Ready;
-    unsigned number_ = 1;
 };
 
 GameSession& game_session(game* board);
