@@ -4,14 +4,25 @@
 #include "game.h"
 #include "session.h"
 
-struct game {
-    struct map *map;
-    struct dice *dice;
-    struct player *player1;
-    struct player *player2;
-    struct player *nowplayer;
-    struct house *houses;
+// Only values belong here. A copy must not refer back to the original match.
+struct GameState {
+    explicit GameState(unsigned seed) : die(seed) {}
+
+    player first{PlayerId::First};
+    player second{PlayerId::Second};
+    PlayerId active = PlayerId::First;
+    Properties houses;
+    Dice die;
     TurnState turn{TurnPhase::AwaitRoll, 0, TurnNotice::None, 0};
+    GamePhase phase = GamePhase::Ready;
+    unsigned turn_number = 1;
+};
+
+struct game {
+    explicit game(unsigned seed) : state(seed) {}
+    explicit game(const GameState& snapshot) : state(snapshot) {}
+
+    GameState state;
     GameSession session{*this};
 };
 

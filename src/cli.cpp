@@ -1,7 +1,6 @@
 #include "game.h"
 #include "session.h"
 #include <iostream>
-#include <memory>
 #include <string>
 
 static const char* prompt(TurnPhase question) {
@@ -29,16 +28,17 @@ static const char* event_name(TurnNotice notice) {
     return "";
 }
 
-static void show_player(player* p) {
-    std::cout << player_get_name(p) << " | cash " << player_get_cash(p)
-              << " | points " << player_get_coin(p) << " | houses " << player_get_count(p)
-              << " | position (" << player_get_x(p) / 60 << ", " << player_get_y(p) / 60 << ")";
-    if (player_get_card(p)) std::cout << " | " << card_get_name(player_get_card(p));
+static void show_player(game* board, const player* p) {
+    const Cell cell = map_cell(p->position());
+    std::cout << p->name() << " | cash " << p->cash
+              << " | points " << p->points << " | houses " << game_get_houses(board).count(p->id)
+              << " | position (" << cell.column << ", " << cell.row << ")";
+    if (p->card) std::cout << " | " << card_get_name(p->card);
     std::cout << '\n';
 }
 
 int main() {
-    std::unique_ptr<game, decltype(&game_destroy)> board(game_create(), game_destroy);
+    GamePtr board = game_create();
     if (!board) return 1;
     GameSession& session = game_session(board.get());
     session.start();
@@ -53,7 +53,7 @@ int main() {
             if (!turn_advance(board.get(), state.revision)) return 1;
             const TurnState result = turn_state(board.get());
             if (result.notice != TurnNotice::None) {
-                std::cout << player_get_name(actor) << " - " << event_name(result.notice);
+                std::cout << actor->name() << " - " << event_name(result.notice);
                 if (result.variant) std::cout << " " << result.variant;
                 std::cout << '\n';
             }
@@ -61,9 +61,9 @@ int main() {
         }
         if (paused) std::cout << "Paused [resume/quit] > ";
         else {
-            show_player(game_get_player1(board.get()));
-            show_player(game_get_player2(board.get()));
-            std::cout << "Turn " << session.turn_number() << " - " << player_get_name(actor);
+            show_player(board.get(), game_get_player1(board.get()));
+            show_player(board.get(), game_get_player2(board.get()));
+            std::cout << "Turn " << session.turn_number() << " - " << actor->name();
             if (state.phase == TurnPhase::AwaitRoll) std::cout << " [roll] > ";
             else std::cout << " - " << prompt(state.phase) << "? [yes/no] > ";
         }
@@ -76,11 +76,11 @@ int main() {
         else if (input == "no") accepted = turn_submit(board.get(), actor, state.revision, TurnAction::Decline);
         else if (input == "roll") {
             accepted = turn_submit(board.get(), actor, state.revision, TurnAction::Roll);
-            if (accepted) std::cout << "Rolled " << dice_get_point(game_get_dice(board.get())) << '\n';
+            if (accepted) std::cout << "Rolled " << game_get_dice(board.get()).point() << '\n';
         }
         if (!accepted) std::cout << "Action unavailable.\n";
     }
-    show_player(game_get_player1(board.get()));
-    show_player(game_get_player2(board.get()));
-    std::cout << "Game over. " << player_get_name(game_get_nowplayer(board.get())) << " lost.\n";
+    show_player(board.get(), game_get_player1(board.get()));
+    show_player(board.get(), game_get_player2(board.get()));
+    std::cout << "Game over. " << game_get_nowplayer(board.get())->name() << " lost.\n";
 }

@@ -70,4 +70,8 @@ if(BUILD_TESTING)
     add_executable(session_tests tests/session.cpp)
     target_link_libraries(session_tests PRIVATE monopoly_core)
     add_test(NAME session COMMAND session_tests)
+
+    add_executable(state_tests tests/state.cpp)
+    target_link_libraries(state_tests PRIVATE monopoly_core)
+    add_test(NAME state COMMAND state_tests)
 endif()

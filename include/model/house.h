@@ -1,22 +1,28 @@
 #ifndef MONOPOLY_MODEL_HOUSE_H
 #define MONOPOLY_MODEL_HOUSE_H
 
-struct player;
-struct house;
+#include "model/map.h"
+#include "model/player.h"
+#include <array>
+
 constexpr int MaxHouseLevel = 5;
 
-struct house *house_create();
-struct house *house_create(struct player *player,int price,int level,int x,int y);
+struct house {
+    PlayerId owner = PlayerId::First;
+    int level = 0; // A vacant slot has no owner until it is bought.
+};
 
-void house_destroy(struct house *house);
+class Properties {
+public:
+    const house* at(int tile) const;
+    int count(PlayerId owner) const;
+    bool buy(int tile, PlayerId buyer);
+    bool upgrade(int tile, PlayerId owner);
+    void transfer_all(PlayerId owner);
+    void upgrade_all(PlayerId owner);
 
-int house_get_x(struct house *house);
-int house_get_y(struct house *house);
-int house_get_level(struct house *house);
-struct house *house_get_next(struct house *house);
-struct player *house_get_player(struct house *house);
+private:
+    std::array<house, BoardSize> slots_{};
+};
 
-void house_add(struct house *head,struct house *house);
-void house_set_level(struct house *house,int level);
-void house_set_player(struct house *house,struct player *player);
 #endif

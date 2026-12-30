@@ -1,94 +1,37 @@
-#include <stdio.h>
-#include <stdlib.h>
-
 #include "model/house.h"
+#include <algorithm>
 
-struct house{
-	struct player *player;
-	int price;
-	int level;
-	int x;
-	int y;
-	struct house *next;
-};
-
-struct house *house_create(){
-	struct house *head = NULL;
-	head = (struct house *)malloc(sizeof(struct house));
-	if(head == NULL) return NULL;
-	
-	head->player = NULL;
-	head->price = 0;
-	head->x = -1;
-	head->y = -1;
-	head->next = NULL;
-	
-	return head;	
+const house* Properties::at(int tile) const {
+    if (tile < 0 || tile >= BoardSize || slots_[tile].level == 0) return nullptr;
+    return &slots_[tile];
 }
 
-struct house *house_create(struct player *player,int price,int level,int x,int y){
-	struct house *house = NULL;
-	house = (struct house *)malloc(sizeof(struct house));
-	if(house == NULL) return NULL;
-	
-	house->player = player;
-	house->price = price;
-	house->level = level;
-	house->x = x;
-	house->y = y;
-	house->next = NULL;
-	
-	return house;
+int Properties::count(PlayerId owner) const {
+    return static_cast<int>(std::count_if(slots_.begin(), slots_.end(), [owner](const house& h) {
+        return h.level > 0 && h.owner == owner;
+    }));
 }
 
-void house_destroy(struct house *house){
-	if(house == NULL) return ;
-	
-	free(house);
+bool Properties::buy(int tile, PlayerId buyer) {
+    if (map_land(tile) != LandSpace || at(tile)) return false;
+    slots_[tile].owner = buyer;
+    slots_[tile].level = 1;
+    return true;
 }
 
-int house_get_x(struct house *house){
-	return house->x;
+bool Properties::upgrade(int tile, PlayerId owner) {
+    const house* h = at(tile);
+    if (!h || h->owner != owner || h->level >= MaxHouseLevel) return false;
+    ++slots_[tile].level;
+    return true;
 }
 
-int house_get_y(struct house *house){
-	return house->y;
+void Properties::transfer_all(PlayerId owner) {
+    for (house& h : slots_) {
+        if (h.level > 0) h.owner = owner;
+    }
 }
 
-int house_get_level(struct house *house){
-	return house->level;
+void Properties::upgrade_all(PlayerId owner) {
+    for (int tile = 0; tile < BoardSize; ++tile) upgrade(tile, owner);
 }
-
-int house_get_price(struct house *house){
-	return house->price;
-}
-
-struct house *house_get_next(struct house *house){
-	return house->next;
-}
-
-struct player *house_get_player(struct house *house){
-	return house->player;
-}
-
-void house_add(struct house *head,struct house *house){
-	struct house *p = NULL;
-	p = head;
-	
-	while(p->next != NULL){
-		p = p->next;
-	}
-	p->next = house;	
-	return ;
-}
-
-void house_set_level(struct house *house,int level){
-	house->level = level;
-	return ;
-}
-
-void house_set_player(struct house *house,struct player *player){
-	house->player = player;
-}
-
-

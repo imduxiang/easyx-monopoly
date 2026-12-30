@@ -29,27 +29,27 @@ bool window_show_isBuyCardMessage(window*) { return true; }
 bool window_show_isUseCardMessage(window*) { ++card_prompts; return true; }
 
 struct Round {
-    game *g = game_create();
+    GamePtr storage = game_create();
+    game* g = storage.get();
     controller *c = controller_create();
     Round() {
         CHECK(g && c);
         controller_set_game(c, g);
     }
-    ~Round() { controller_destroy(c); game_destroy(g); }
+    ~Round() { controller_destroy(c); }
 };
 
-static int x(int n) { return 60 * (n <= 12 ? n : n <= 19 ? 12 : n <= 31 ? 31-n : 0); }
-static int y(int n) { return 60 * (n <= 12 ? 0 : n <= 19 ? n-12 : n <= 31 ? 7 : 38-n); }
+static int x(int n) { return (n <= 12 ? n : n <= 19 ? 12 : n <= 31 ? 31-n : 0); }
+static int y(int n) { return (n <= 12 ? 0 : n <= 19 ? n-12 : n <= 31 ? 7 : 38-n); }
 static void place(player *p, int n) {
-    player_set_x(p, x(n));
-    player_set_y(p, y(n));
+    CHECK(p->place(n));
 }
 
 // Replay the first roll without relying on a particular STL distribution algorithm.
 static void land(Round &r, int target, unsigned seed) {
-    dice_seed(seed);
-    place(game_get_nowplayer(r.g), target - dice_random(6));
-    dice_seed(seed);
+    game_get_dice(r.g).seed(seed);
+    place(game_get_nowplayer(r.g), target - game_get_dice(r.g).random(6));
+    game_get_dice(r.g).seed(seed);
     click_dice_event(r.c);
 }
 
@@ -58,17 +58,19 @@ static void movement() {
     player *p = game_get_nowplayer(r.g);
     int seen = 0;
     for (int seed = 0; seed < 1000 && seen != 63; ++seed) {
-        dice_seed(seed);
-        int steps = dice_random(6);
+        game_get_dice(r.g).seed(seed);
+        int steps = game_get_dice(r.g).random(6);
         CHECK(steps >= 1 && steps <= 6);
         if (seen & (1 << (steps-1))) continue;
         seen |= 1 << (steps-1);
         for (int i = 0; i < 38; ++i) {
             place(p, i);
-            dice_seed(seed);
+            game_get_dice(r.g).seed(seed);
             game_walk(r.g);
             int target = (i + steps) % 38;
-            CHECK(player_get_x(p) == x(target) && player_get_y(p) == y(target));
+            CHECK(p->position() == target);
+            const Cell cell = map_cell(p->position());
+            CHECK(cell.column == x(target) && cell.row == y(target));
             CHECK(game_get_blocktype(r.g) != 0);
         }
     }
@@ -82,12 +84,12 @@ static void rent(int cash) {
     game_buy_house(r.g);
     game_put_shop(r.g, AverageCard);
     game_turn_round(r.g);
-    player_set_cash(tenant, cash);
+    tenant->cash = cash;
     int before = endings, prompts = card_prompts;
     land(r, 8, 21);
     if (cash < 300) {
         CHECK(game_is_over(r.g) && game_get_nowplayer(r.g) == tenant);
-        CHECK(player_get_cash(tenant) == cash - 300 && player_get_cash(owner) == 9800);
+        CHECK(tenant->cash == cash - 300 && owner->cash == 9800);
         CHECK(endings == before + 1 && card_prompts == prompts);
         click_dice_event(r.c);
         CHECK(endings == before + 1);
@@ -105,9 +107,9 @@ static void skipped_turn(bool prison) {
     else game_put_hospital(r.g);
     const int prompts = card_prompts;
     click_dice_event(r.c);
-    CHECK(game_get_nowplayer(r.g) == a && !player_get_card(a));
+    CHECK(game_get_nowplayer(r.g) == a && !a->card);
     CHECK(card_prompts == prompts + 1);
-    CHECK((prison ? player_get_prison(b) : player_get_hospital(b)) == 2);
+    CHECK((prison ? b->prison_days : b->hospital_days) == 2);
 }
 
 static void houses() {
@@ -116,18 +118,20 @@ static void houses() {
     place(a, 1);
     game_buy_house(r.g);
     for (int i = 0; i < 8; ++i) game_upgrade_house(r.g);
-    house *first = house_get_next(game_get_houses(r.g));
-    CHECK(house_get_level(first) == 5 && player_get_cash(a) == 8300);
+    const Properties& homes = game_get_houses(r.g);
+    const house* first = homes.at(1);
+    CHECK(first);
+    CHECK(first->level == 5 && a->cash == 8300);
     game_turn_round(r.g);
     place(b, 3);
     game_buy_house(r.g);
     game_put_shop(r.g, RobCard);
     game_use_card(r.g);
-    CHECK(player_get_count(a) == 0 && player_get_count(b) == 2);
-    CHECK(house_get_player(first) == b);
+    CHECK(homes.count(a->id) == 0 && homes.count(b->id) == 2);
+    CHECK(first->owner == b->id);
     game_put_shop(r.g, UpgradeCard);
     game_use_card(r.g);
-    CHECK(house_get_level(first) == 5 && house_get_level(house_get_next(first)) == 2);
+    CHECK(first->level == 5 && homes.at(3) && homes.at(3)->level == 2);
 }
 
 static void shop_and_lottery() {
@@ -136,8 +140,8 @@ static void shop_and_lottery() {
         Round r;
         land(r, 17, seed);
         player *p = game_get_player1(r.g);
-        CHECK(player_get_card(p) && player_get_coin(p) == 50);
-        int id = card_get_number(player_get_card(p));
+        CHECK(p->card && p->points == 50);
+        int id = p->card;
         CHECK(id >= 1 && id <= 4);
         seen |= 1 << (id-1);
     }
@@ -146,7 +150,7 @@ static void shop_and_lottery() {
     for (int seed = 0; seed < 3000 && !(won && lost); ++seed) {
         Round r;
         land(r, 6, seed);
-        int balance = player_get_cash(game_get_player1(r.g));
+        int balance = game_get_player1(r.g)->cash;
         CHECK(balance == 9800 || balance == 19800);
         won |= balance == 19800;
         lost |= balance == 9800;
@@ -154,9 +158,9 @@ static void shop_and_lottery() {
     CHECK(won && lost);
     Round r;
     player *p = game_get_player1(r.g);
-    player_set_cash(p, 199);
+    p->cash = 199;
     land(r, 6, 10);
-    CHECK(player_get_cash(p) == 199);
+    CHECK(p->cash == 199);
 }
 
 static void skipped_turns() {
@@ -168,18 +172,18 @@ static void skipped_turns() {
         game_turn_round(r.g);
         game_put_shop(r.g, UpgradeCard);
         game_turn_round(r.g);
-        if (prison) player_set_prison(a, 1);
-        else player_set_hospital(a, 1);
+        if (prison) a->prison_days = 1;
+        else a->hospital_days = 1;
         const int before = card_prompts, skipped = skips;
         controller_start(r.c);
         CHECK(skips == skipped + 1 && card_prompts == before + 1);
-        CHECK(player_get_card(a) && !player_get_card(b));
+        CHECK(a->card && !b->card);
         CHECK(game_get_nowplayer(r.g) == b && game_session(r.g).turn_number() == 2);
-        CHECK(!player_get_prison(a) && !player_get_hospital(a));
+        CHECK(!a->prison_days && !a->hospital_days);
     }
     Round r;
-    player_set_hospital(game_get_player1(r.g), 2);
-    player_set_prison(game_get_player2(r.g), 2);
+    game_get_player1(r.g)->hospital_days = 2;
+    game_get_player2(r.g)->prison_days = 2;
     const int skipped = skips;
     controller_start(r.c);
     CHECK(skips == skipped + 4 && game_session(r.g).turn_number() == 5);
@@ -188,7 +192,7 @@ static void skipped_turns() {
 
 static void unavailable_actions() {
     Round poor;
-    player_set_cash(game_get_player1(poor.g), 499);
+    game_get_player1(poor.g)->cash = 499;
     const int before = buys;
     land(poor, 8, 21);
     CHECK(buys == before);
